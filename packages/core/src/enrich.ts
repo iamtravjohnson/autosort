@@ -1,14 +1,25 @@
 import { DAY, memoryCache, type Cache } from './cache.js';
 import { classifyTrack } from './classify.js';
 import { cleanAlbum, cleanTitle } from './genre.js';
-import { MusicBrainzClient } from './sources/musicbrainz.js';
+import { isLastfmKeyError } from './sources/lastfm.js';
+import { sharedMusicBrainz, type MusicBrainzClient } from './sources/musicbrainz.js';
 import { ReccoBeatsClient } from './sources/reccobeats.js';
-import type { LastfmClient } from './sources/lastfm.js';
 import type { SpotifyArtist, SpotifyClient } from './spotify/client.js';
 import type { AudioFeatures, Tag, TrackFacts, TrackRef } from './types.js';
 import { chunk, uniq } from './util.js';
 
 export type EnrichStep = 'artists' | 'audio' | 'years' | 'tags' | 'albumTags' | 'artistTags';
+type TagStep = 'tags' | 'albumTags' | 'artistTags';
+
+/** A source of crowd tags for a song, its album and its artist: Last.fm or MusicBrainz. */
+export interface TagSource {
+  /** `isrc` is passed when known; MusicBrainz uses it to find the exact recording. */
+  trackTopTags(artist: string, track: string, isrc?: string): Promise<Tag[]>;
+  albumTopTags(artist: string, album: string): Promise<Tag[]>;
+  artistTopTags(artist: string): Promise<Tag[]>;
+}
+
+export type TagProvider = 'lastfm' | 'musicbrainz';
 
 export interface EnrichOptions {
   /**
@@ -20,41 +31,66 @@ export interface EnrichOptions {
   cache?: Cache;
   /** Audio features. Default: a keyless ReccoBeats client. Pass null to skip. */
   reccobeats?: Pick<ReccoBeatsClient, 'audioFeatures'> | null;
-  /** Original release years. Default: a MusicBrainz client. Pass null to skip. */
-  musicbrainz?: Pick<MusicBrainzClient, 'originalYear'> | null;
   /**
-   * Crowd tags for the song, its album and its artists: the main genre evidence, plus moods and
-   * themes (love, worship…). Needs a Last.fm key; skipped when absent.
+   * Original release years, and the song, album and artist tags that genres are worked out from
+   * (unless `lastfm` is given). Free, no key. Default: `sharedMusicBrainz()`, one client per
+   * process so parallel runs share its one-request-a-second limit. An object with only
+   * `originalYear` is used for years alone. Pass null to skip both.
    */
-  lastfm?: Pick<LastfmClient, 'trackTopTags' | 'artistTopTags' | 'albumTopTags'> | null;
+  musicbrainz?: (Pick<MusicBrainzClient, 'originalYear'> & Partial<TagSource>) | null;
+  /**
+   * Last.fm crowd tags instead of MusicBrainz's: more of them, including moods and themes ("sad",
+   * "love songs"). Since 1 December 2026, Last.fm API keys need a Last.fm Pro subscription. If
+   * Last.fm rejects the key, the run switches to MusicBrainz (and reports the error).
+   */
+  lastfm?: TagSource | null;
   /**
    * Max uncached lookups per step in this run. Lookups are cached, so repeated runs
-   * (e.g. a daily job) finish a big library over time. MusicBrainz allows ~1 request/second.
+   * (e.g. a daily job) finish a big library over time. Tag steps default to `DEFAULT_BUDGET` with
+   * Last.fm and to the smaller `MUSICBRAINZ_TAG_BUDGET` with MusicBrainz (~1 request a second).
    */
   budget?: Partial<Record<EnrichStep, number>>;
+  /**
+   * Stop starting new lookups at this time (ms since the epoch); the rest stays pending for the next
+   * run. Useful in time-limited jobs, since MusicBrainz lookups take about a second each.
+   */
+  deadline?: number;
   ttlDays?: Partial<Record<EnrichStep | 'misses', number>>;
   onProgress?: (event: { step: EnrichStep; done: number; total: number }) => void;
 }
 
 export interface EnrichResult {
   tracks: TrackFacts[];
-  /** Lookups still to do (over budget or failed). Run again later to fill them in. */
+  /** Lookups still to do (over budget, past the deadline, or failed). Run again later to fill them in. */
   pending: Record<EnrichStep, number>;
   complete: boolean;
-  errors: Array<{ step: EnrichStep; message: string }>;
+  /** `code` is 'lastfm-key-rejected' when Last.fm refused the key (MusicBrainz was used instead). */
+  errors: Array<{ step: EnrichStep; message: string; code?: 'lastfm-key-rejected' }>;
+  /** Where this run's song, album and artist tags came from (null: no tag source). */
+  tagSource: TagProvider | null;
 }
 
 export const DEFAULT_BUDGET: Record<EnrichStep, number> = { artists: 0, audio: 4000, years: 40, tags: 250, albumTags: 150, artistTags: 150 };
+/** Tag-step budgets when tags come from MusicBrainz: about two minutes of lookups. */
+export const MUSICBRAINZ_TAG_BUDGET: Record<TagStep, number> = { tags: 40, albumTags: 30, artistTags: 50 };
 const DEFAULT_TTL_DAYS = { artists: 30, audio: 90, years: 180, tags: 60, albumTags: 60, artistTags: 30, misses: 7 };
 
-const NS = {
+const NS: Record<Exclude<EnrichStep, TagStep>, string> = {
   artists: 'spotify:artist-genres',
   audio: 'reccobeats:audio',
   years: 'musicbrainz:year',
-  tags: 'lastfm:song-tags',
-  albumTags: 'lastfm:album-tags',
-  artistTags: 'lastfm:artist-tags',
-} as const;
+};
+/** Tag caches are kept per provider ("lastfm:song-tags", "musicbrainz:song-tags"…). */
+const TAG_NS: Record<TagStep, string> = { tags: 'song-tags', albumTags: 'album-tags', artistTags: 'artist-tags' };
+const TAG_STEPS = Object.keys(TAG_NS) as TagStep[];
+/**
+ * MusicBrainz lookups take a second or more each (longer when it's busy), so they run in small
+ * batches: progress is saved, and the deadline is checked, every few lookups.
+ */
+const MB_BATCH = 5;
+
+const isTagSource = (x: Partial<TagSource> | null | undefined): x is TagSource =>
+  typeof x?.trackTopTags === 'function' && typeof x.albumTopTags === 'function' && typeof x.artistTopTags === 'function';
 
 const mainArtist = (t: TrackRef) => t.artists[0]?.name ?? '';
 const tagKey = (t: TrackRef) => `${mainArtist(t)}\u0000${cleanTitle(t.name)}`.toLowerCase();
@@ -76,27 +112,45 @@ function mergeTags(lists: Array<readonly Tag[]>): Tag[] {
  */
 export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOptions): Promise<EnrichResult> {
   const cache = opts.cache ?? memoryCache();
-  const budget = { ...DEFAULT_BUDGET, ...opts.budget };
   const ttl = { ...DEFAULT_TTL_DAYS, ...opts.ttlDays };
   const reccobeats = opts.reccobeats === undefined ? new ReccoBeatsClient() : opts.reccobeats;
-  const musicbrainz = opts.musicbrainz === undefined ? new MusicBrainzClient() : opts.musicbrainz;
+  const musicbrainz = opts.musicbrainz === undefined ? sharedMusicBrainz() : opts.musicbrainz;
   const lastfm = opts.lastfm ?? null;
+  const mbTags = isTagSource(musicbrainz) ? musicbrainz : null;
+  // Tag budgets follow the provider unless the caller set them.
+  const budget: Record<EnrichStep, number> = { ...DEFAULT_BUDGET, ...(!lastfm && mbTags ? MUSICBRAINZ_TAG_BUDGET : {}), ...opts.budget };
   const pending: Record<EnrichStep, number> = { artists: 0, audio: 0, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
   const errors: EnrichResult['errors'] = [];
+  let keyRejected = false;
 
-  /** Shared cache-then-fetch loop for each step. */
+  /**
+   * Shared cache-then-fetch loop for each step. `other` is another provider's cache for the same
+   * data: its values fill keys this one has nothing for, and with `counts` they also stand in for
+   * a lookup (so switching providers doesn't redo work that's already cached).
+   */
   async function lookup<T>(
     step: EnrichStep,
+    namespace: string,
     keys: string[],
     fetchMany: (keys: string[]) => Promise<Map<string, T | null>>,
     batchSize: number,
+    other?: { namespace: string; counts: boolean },
   ): Promise<Map<string, T | null>> {
-    const known = await cache.getMany<T>(NS[step], keys);
+    const known = await cache.getMany<T>(namespace, keys);
+    const borrowed = other ? await cache.getMany<T>(other.namespace, keys.filter((k) => (known.get(k) ?? null) === null)) : new Map<string, T | null>();
+    const fill = () => {
+      for (const [k, v] of borrowed) if (v !== null && (known.get(k) ?? null) === null) known.set(k, v);
+    };
+    if (other?.counts) fill();
     const missing = keys.filter((k) => !known.has(k));
     const todo = missing.slice(0, budget[step]);
     pending[step] = missing.length - todo.length;
     let done = 0;
     for (const batch of chunk(todo, batchSize)) {
+      if (opts.deadline !== undefined && Date.now() >= opts.deadline) {
+        pending[step] += todo.length - done;
+        break;
+      }
       try {
         const found = await fetchMany(batch);
         const hits: Array<[string, T | null]> = [];
@@ -106,16 +160,19 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
           known.set(key, value);
           (value === null ? misses : hits).push([key, value]);
         }
-        if (hits.length) await cache.setMany(NS[step], hits, ttl[step] * DAY);
-        if (misses.length) await cache.setMany(NS[step], misses, ttl.misses * DAY);
+        if (hits.length) await cache.setMany(namespace, hits, ttl[step] * DAY);
+        if (misses.length) await cache.setMany(namespace, misses, ttl.misses * DAY);
       } catch (err) {
-        errors.push({ step, message: err instanceof Error ? err.message : String(err) });
+        const rejected = isLastfmKeyError(err);
+        keyRejected ||= rejected;
+        errors.push({ step, message: err instanceof Error ? err.message : String(err), ...(rejected ? { code: 'lastfm-key-rejected' as const } : {}) });
         pending[step] += todo.length - done;
         break;
       }
       done += batch.length;
       opts.onProgress?.({ step, done, total: todo.length });
     }
+    fill();
     return known;
   }
 
@@ -126,6 +183,7 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
     spotify && budget.artists > 0
       ? await lookup<string[]>(
           'artists',
+          NS.artists,
           artistIds,
           async (ids) => {
             const found: Map<string, SpotifyArtist | null> = await spotify.artists(ids);
@@ -137,79 +195,85 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
 
   // 2. Audio features (ReccoBeats).
   const audio = reccobeats
-    ? await lookup<AudioFeatures>('audio', uniq(tracks.map((t) => t.id)), (ids) => reccobeats.audioFeatures(ids) as Promise<Map<string, AudioFeatures | null>>, 200)
+    ? await lookup<AudioFeatures>('audio', NS.audio, uniq(tracks.map((t) => t.id)), (ids) => reccobeats.audioFeatures(ids) as Promise<Map<string, AudioFeatures | null>>, 200)
     : new Map<string, AudioFeatures | null>();
 
   // 3. Original release years (MusicBrainz, by ISRC).
   const years = musicbrainz
     ? await lookup<number>(
         'years',
+        NS.years,
         uniq(tracks.map((t) => t.isrc).filter((i): i is string => Boolean(i))),
         async (isrcs) => {
           const out = new Map<string, number | null>();
           for (const isrc of isrcs) out.set(isrc, await musicbrainz.originalYear(isrc));
           return out;
         },
-        10,
+        MB_BATCH,
       )
     : new Map<string, number | null>();
 
-  // 4. Crowd tags (Last.fm) for the song, its album and its artists, each cached on its own.
-  const none = new Map<string, Tag[] | null>();
+  // 4. Crowd tags for the song, its album and its artists, each cached on its own, per provider
+  //    (Last.fm's caches keep their old names, so existing data stays valid).
   const byTagKey = new Map(tracks.map((t) => [tagKey(t), t]));
-  const songTags = lastfm
-    ? await lookup<Tag[]>(
-        'tags',
-        [...byTagKey.keys()],
-        async (keys) => {
-          const out = new Map<string, Tag[] | null>();
-          for (const key of keys) {
-            const t = byTagKey.get(key) as TrackRef;
-            const list = mainArtist(t) ? await lastfm.trackTopTags(mainArtist(t), cleanTitle(t.name)) : [];
-            out.set(key, list.length ? list.slice(0, 12) : null);
-          }
-          return out;
-        },
-        10,
-      )
-    : none;
-
   const byAlbumKey = new Map(tracks.filter((t) => t.album.name).map((t) => [albumKey(t), t]));
-  const albumTags = lastfm
-    ? await lookup<Tag[]>(
-        'albumTags',
-        [...byAlbumKey.keys()],
-        async (keys) => {
-          const out = new Map<string, Tag[] | null>();
-          for (const key of keys) {
-            const t = byAlbumKey.get(key) as TrackRef;
-            const list = mainArtist(t) ? await lastfm.albumTopTags(mainArtist(t), cleanAlbum(t.album.name)) : [];
-            out.set(key, list.length ? list.slice(0, 12) : null);
-          }
-          return out;
-        },
-        10,
-      )
-    : none;
-
   // Main artists first, so a tight budget still covers what matters most.
   const artistNames = uniq([...tracks.map(mainArtist), ...tracks.flatMap((t) => t.artists.slice(1).map((a) => a.name))].filter(Boolean)).map((n) => n.toLowerCase());
   const nameOf = new Map(tracks.flatMap((t) => t.artists.map((a) => [a.name.toLowerCase(), a.name] as const)));
-  const artistTags = lastfm
-    ? await lookup<Tag[]>(
-        'artistTags',
-        artistNames,
-        async (keys) => {
+  const top = (list: Tag[]) => (list.length ? list.slice(0, 12) : null);
+
+  /**
+   * Look up every level from one source. Stops early (returns null) if Last.fm rejects the key.
+   * Cached tags from the other provider fill the gaps: with Last.fm, MusicBrainz tags cover songs it
+   * hasn't looked up yet; with MusicBrainz, cached Last.fm tags are used until they expire.
+   */
+  async function tagLookups(source: TagSource, provider: TagProvider) {
+    const otherProvider: TagProvider = provider === 'lastfm' ? 'musicbrainz' : 'lastfm';
+    const each = (step: TagStep, keys: string[], fetchOne: (key: string) => Promise<Tag[]>) =>
+      lookup<Tag[]>(
+        step,
+        `${provider}:${TAG_NS[step]}`,
+        keys,
+        async (batch) => {
           const out = new Map<string, Tag[] | null>();
-          for (const key of keys) {
-            const list = await lastfm.artistTopTags(nameOf.get(key) ?? key);
-            out.set(key, list.length ? list.slice(0, 12) : null);
-          }
+          for (const key of batch) out.set(key, top(await fetchOne(key)));
           return out;
         },
-        10,
-      )
-    : none;
+        provider === 'musicbrainz' ? MB_BATCH : 10,
+        { namespace: `${otherProvider}:${TAG_NS[step]}`, counts: provider === 'musicbrainz' },
+      );
+
+    const songTags = await each('tags', [...byTagKey.keys()], async (key) => {
+      const t = byTagKey.get(key) as TrackRef;
+      if (!mainArtist(t)) return [];
+      return t.isrc ? source.trackTopTags(mainArtist(t), cleanTitle(t.name), t.isrc) : source.trackTopTags(mainArtist(t), cleanTitle(t.name));
+    });
+    if (keyRejected) return null;
+    // Artists before albums: one artist lookup covers all of that artist's songs.
+    const artistTags = await each('artistTags', artistNames, (key) => source.artistTopTags(nameOf.get(key) ?? key));
+    if (keyRejected) return null;
+    const albumTags = await each('albumTags', [...byAlbumKey.keys()], async (key) => {
+      const t = byAlbumKey.get(key) as TrackRef;
+      return mainArtist(t) ? source.albumTopTags(mainArtist(t), cleanAlbum(t.album.name)) : [];
+    });
+    if (keyRejected) return null;
+    return { songTags, albumTags, artistTags };
+  }
+
+  let tagSource: TagProvider | null = lastfm ? 'lastfm' : mbTags ? 'musicbrainz' : null;
+  let found = lastfm ? await tagLookups(lastfm, 'lastfm') : mbTags ? await tagLookups(mbTags, 'musicbrainz') : null;
+  if (lastfm && keyRejected) {
+    // A Last.fm key without Pro stops working, so carry on with MusicBrainz at its own budget.
+    for (const step of TAG_STEPS) pending[step] = 0;
+    tagSource = mbTags ? 'musicbrainz' : null;
+    for (const step of TAG_STEPS) budget[step] = Math.min(budget[step], MUSICBRAINZ_TAG_BUDGET[step]);
+    keyRejected = false;
+    found = mbTags ? await tagLookups(mbTags, 'musicbrainz') : null;
+  }
+  const none = new Map<string, Tag[] | null>();
+  const songTags = found?.songTags ?? none;
+  const albumTags = found?.albumTags ?? none;
+  const artistTags = found?.artistTags ?? none;
 
   const facts = tracks.map((track) => {
     const [main, ...featured] = track.artists;
@@ -225,5 +289,5 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
     });
   });
 
-  return { tracks: facts, pending, complete: Object.values(pending).every((n) => n === 0), errors };
+  return { tracks: facts, pending, complete: Object.values(pending).every((n) => n === 0), errors, tagSource };
 }

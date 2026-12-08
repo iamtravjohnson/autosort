@@ -4,12 +4,15 @@ import {
   createPkcePair,
   enrichTracks,
   LastfmClient,
+  LastfmKeyError,
   memoryCache,
   MusicBrainzClient,
+  MUSICBRAINZ_TAG_BUDGET,
   ReccoBeatsClient,
   refreshTokens,
   SpotifyApiError,
   SpotifyClient,
+  type Tag,
 } from '../src/index.js';
 import { audio, fakeFetch, json, noSleep, ref } from './fixtures.js';
 
@@ -149,6 +152,70 @@ describe('data sources', () => {
     await mb.originalYear('Y');
     expect(sleep).toHaveBeenCalledWith(1100);
   });
+
+  it('MusicBrainz song tags reuse the ISRC search, add up votes and rescale to 0–100', async () => {
+    const { fetch, calls } = fakeFetch(() =>
+      json({
+        recordings: [
+          { score: 100, 'first-release-date': '2003-09-29', tags: [{ name: 'Alternative Rock', count: 11 }, { name: 'rock', count: 7 }, { name: 'pop', count: -1 }] },
+          { score: 100, 'first-release-date': '2004', tags: [{ name: 'rock', count: 4 }] },
+          { score: 40, tags: [{ name: 'reggae', count: 50 }] },
+        ],
+      }),
+    );
+    const mb = new MusicBrainzClient({ fetch, sleep: noSleep });
+    expect(await mb.originalYear('usir20400274')).toBe(2003);
+    expect(await mb.trackTopTags('The Killers', 'Mr. Brightside', 'USIR20400274')).toEqual([
+      { name: 'alternative rock', count: 100 },
+      { name: 'rock', count: 100 },
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(decodeURIComponent(calls[0]!.url)).toContain('recording?query=isrc:USIR20400274');
+  });
+
+  it('MusicBrainz matches songs, albums and artists by exact name, and picks the best-known artist', async () => {
+    const { fetch, calls } = fakeFetch((url) => {
+      if (url.includes('/recording?'))
+        return json({
+          recordings: [
+            { score: 100, title: 'Mr Brightside', 'artist-credit': [{ name: 'The Killers' }], tags: [{ name: 'indie rock', count: 3 }] },
+            { score: 100, title: 'Mr. Brightside (live)', 'artist-credit': [{ name: 'The Killers' }], tags: [{ name: 'live', count: 9 }] },
+            { score: 95, title: 'Mr. Brightside', 'artist-credit': [{ name: 'Someone Else' }], tags: [{ name: 'jazz', count: 9 }] },
+          ],
+        });
+      if (url.includes('/release-group?'))
+        return json({
+          'release-groups': [
+            { score: 100, title: 'One Thing at a Time', 'artist-credit': [{ artist: { name: 'Morgan Wallen' } }], tags: [{ name: 'country', count: 4 }] },
+            { score: 100, title: 'One Thing At A Time', 'artist-credit': [{ artist: { name: 'Morgan Wallen' } }], tags: [{ name: 'country', count: 1 }, { name: 'pop', count: 1 }] },
+            { score: 92, title: 'One Thing at a Time (Deluxe)', 'artist-credit': [{ artist: { name: 'Morgan Wallen' } }], tags: [{ name: 'rap', count: 9 }] },
+          ],
+        });
+      return json({
+        artists: [
+          { score: 100, name: 'The Killers', tags: [{ name: 'punk', count: 1 }] },
+          { score: 100, name: 'The Killers', tags: [{ name: 'alternative rock', count: 19 }, { name: 'indie rock', count: 9 }] },
+          { score: 60, name: 'Killers', tags: [{ name: 'metal', count: 30 }] },
+        ],
+      });
+    });
+    const mb = new MusicBrainzClient({ fetch, sleep: noSleep });
+    expect(await mb.trackTopTags('The Killers', 'Mr. Brightside')).toEqual([{ name: 'indie rock', count: 100 }]);
+    expect(await mb.albumTopTags('Morgan Wallen', 'One Thing at a Time')).toEqual([
+      { name: 'country', count: 100 },
+      { name: 'pop', count: 20 },
+    ]);
+    expect(await mb.artistTopTags('The Killers')).toEqual([
+      { name: 'alternative rock', count: 100 },
+      { name: 'indie rock', count: 47 },
+    ]);
+    expect(decodeURIComponent(calls[0]!.url)).toContain('recording:"Mr. Brightside" AND artist:"The Killers"');
+  });
+
+  it('Last.fm reports a rejected key as LastfmKeyError', async () => {
+    const { fetch } = fakeFetch(() => json({ error: 10, message: 'Invalid API key - You must be granted a valid key by last.fm' }, 403));
+    await expect(new LastfmClient({ apiKey: 'k', fetch }).artistTopTags('A')).rejects.toBeInstanceOf(LastfmKeyError);
+  });
 });
 
 describe('enrichTracks', () => {
@@ -178,5 +245,65 @@ describe('enrichTracks', () => {
     expect(result.pending.audio).toBe(1);
     expect(result.errors[0]).toMatchObject({ step: 'audio', message: 'down' });
     expect(result.tracks[0]?.audio).toBeNull();
+  });
+
+  const tagSource = (artistTags: Tag[]) => ({
+    originalYear: vi.fn(async () => null),
+    trackTopTags: vi.fn(async () => [] as Tag[]),
+    albumTopTags: vi.fn(async () => [] as Tag[]),
+    artistTopTags: vi.fn(async () => artistTags),
+  });
+
+  it('uses MusicBrainz tags when there is no Last.fm client, with its own cache and budget', async () => {
+    const musicbrainz = tagSource([{ name: 'country', count: 100 }]);
+    const cache = memoryCache();
+    const tracks = [ref({ id: 'c', isrc: 'ISRC1', artist: 'Morgan Wallen' })];
+    const result = await enrichTracks(tracks, { reccobeats: null, musicbrainz, cache });
+    expect(result.tagSource).toBe('musicbrainz');
+    expect(musicbrainz.trackTopTags).toHaveBeenCalledWith('Morgan Wallen', tracks[0]!.name, 'ISRC1');
+    expect(result.tracks[0]?.genreBuckets).toEqual(['country']);
+    expect((await cache.getMany('musicbrainz:artist-tags', ['morgan wallen'])).size).toBe(1);
+
+    const many = Array.from({ length: MUSICBRAINZ_TAG_BUDGET.artistTags + 5 }, (_, i) => ref({ id: `m${i}` }));
+    const big = await enrichTracks(many, { reccobeats: null, musicbrainz: tagSource([]), cache });
+    expect(big.pending.artistTags).toBe(5);
+  });
+
+  it('switches to MusicBrainz when Last.fm rejects the key', async () => {
+    const rejected = new LastfmKeyError('Last.fm rejected the API key', 403);
+    const lastfm = { trackTopTags: vi.fn(async () => Promise.reject(rejected)), albumTopTags: vi.fn(async () => []), artistTopTags: vi.fn(async () => []) };
+    const musicbrainz = tagSource([{ name: 'worship', count: 100 }]);
+    const result = await enrichTracks([ref({ id: 'w', artist: 'Elevation Worship' })], { reccobeats: null, musicbrainz, lastfm, budget: { tags: 500 } });
+    expect(result.tagSource).toBe('musicbrainz');
+    expect(result.errors).toEqual([expect.objectContaining({ step: 'tags', code: 'lastfm-key-rejected' })]);
+    expect(lastfm.artistTopTags).not.toHaveBeenCalled();
+    expect(result.tracks[0]?.genreBuckets).toEqual(['worship']);
+    expect(result.pending.tags).toBe(0);
+  });
+
+  it('shares cached tags between providers when switching', async () => {
+    const cache = memoryCache();
+    const track = ref({ id: 's', artist: 'Luke Combs' });
+    await cache.setMany('lastfm:artist-tags', [['luke combs', [{ name: 'country', count: 100 }]]], 86_400);
+    // MusicBrainz reuses the cached Last.fm tags instead of looking the artist up again.
+    const musicbrainz = tagSource([{ name: 'rock', count: 100 }]);
+    const viaMb = await enrichTracks([track], { reccobeats: null, musicbrainz, cache });
+    expect(musicbrainz.artistTopTags).not.toHaveBeenCalled();
+    expect(viaMb.tracks[0]?.genreBuckets).toEqual(['country']);
+    // With Last.fm, a key it hasn't looked up yet falls back to cached MusicBrainz tags.
+    const other = ref({ id: 'o', artist: 'Elevation Worship' });
+    await cache.setMany('musicbrainz:artist-tags', [['elevation worship', [{ name: 'contemporary christian', count: 100 }]]], 86_400);
+    const lastfm = { trackTopTags: vi.fn(async () => []), albumTopTags: vi.fn(async () => []), artistTopTags: vi.fn(async () => []) };
+    const viaLastfm = await enrichTracks([other], { reccobeats: null, musicbrainz: null, lastfm, cache, budget: { artistTags: 0 } });
+    expect(viaLastfm.tracks[0]?.genreBuckets).toEqual(['worship']);
+  });
+
+  it('stops starting lookups after the deadline and leaves them pending', async () => {
+    const musicbrainz = tagSource([]);
+    const result = await enrichTracks([ref({ id: 'd', isrc: 'I9' })], { reccobeats: null, musicbrainz, deadline: Date.now() - 1 });
+    expect(musicbrainz.originalYear).not.toHaveBeenCalled();
+    expect(musicbrainz.artistTopTags).not.toHaveBeenCalled();
+    expect(result.pending).toMatchObject({ years: 1, tags: 1, artistTags: 1, albumTags: 1 });
+    expect(result.complete).toBe(false);
   });
 });
