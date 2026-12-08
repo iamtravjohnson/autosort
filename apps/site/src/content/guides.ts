@@ -216,7 +216,7 @@ export const guides: Guide[] = [
       },
       {
         q: 'Does AutoSort use AI to sort my music?',
-        a: "No. Spotify's developer policy doesn't allow feeding Spotify data to AI models. AutoSort uses rules you can read and edit, with audio data from ReccoBeats, release years from MusicBrainz and optional tags from Last.fm.",
+        a: "No. Spotify's developer policy doesn't allow feeding Spotify data to AI models. AutoSort uses rules you can read and edit, with audio data from ReccoBeats, release years and genre tags from MusicBrainz, and optional tags from Last.fm.",
       },
       {
         q: 'Do I need Spotify Premium?',
@@ -313,7 +313,7 @@ export const guides: Guide[] = [
           {
             type: 'ul',
             items: [
-              '**Workout**: energy 70% or more with a tempo of 115–165 BPM, where double- or half-time counts. Songs tagged workout, gym or running on Last.fm count too. That\'s the [Workout recipe](/recipes/workout).',
+              '**Workout**: energy 70% or more with a tempo of 115–165 BPM, where double- or half-time counts. Songs tagged workout, gym or running count too. That\'s the [Workout recipe](/recipes/workout).',
               '**Running 160+**: a tempo of 155 BPM or faster, ordered slow to fast. That\'s the [Running 160+ recipe](/recipes/running-160-bpm).',
               '**Your own range**: for example "BPM 120–150 and energy 70%+" for a steady gym mix.',
             ],

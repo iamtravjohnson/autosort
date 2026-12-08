@@ -300,7 +300,7 @@ export const splitPages: FeaturePage[] = [
         { title: 'Pick the playlist', text: 'Choose any playlist you own, or your Liked Songs, as the source. AutoSort reads it and never changes it.' },
         {
           title: 'AutoSort reads the genres',
-          text: 'Spotify tags artists, not songs, so AutoSort uses each artist’s genres. With a free Last.fm key, crowd tags fill the gaps.',
+          text: 'Spotify no longer shares genres with apps, so AutoSort reads MusicBrainz genre tags for each song, its album and its artist. No key needed.',
         },
         { title: 'Accept Smart suggestions', text: 'Related tags (country, americana, red dirt) become one playlist you can rename, edit or skip.' },
         { title: 'It keeps them updated', text: 'A daily sync files new songs into the right genre playlist and removes songs you take out of the source.' },
@@ -352,7 +352,7 @@ export const splitPages: FeaturePage[] = [
       },
       {
         q: 'Where does the genre data come from?',
-        a: 'Spotify assigns genres to artists, not individual songs, so AutoSort uses each artist’s genres. If you add a free Last.fm API key, crowd tags fill in genres Spotify’s data misses.',
+        a: 'Spotify no longer shares artist genres with apps like AutoSort, so it reads the genre tags MusicBrainz’s community votes on for each song, its album and its artist, and checks them against how the song sounds. It’s free and needs no key. With a Last.fm API key (Last.fm Pro only since December 2026), it uses Last.fm’s crowd tags instead.',
       },
       {
         q: 'What happens to songs that fit no genre?',
@@ -477,7 +477,7 @@ export const splitPages: FeaturePage[] = [
     metaDescription:
       'Turn one Spotify playlist into Happy, Sad, Chill, Workout, Party and Focus playlists using energy, valence and Last.fm tags. Free, open-source, no AI.',
     quickAnswer:
-      'AutoSort files each song into moods like Happy, Sad, Chill, Workout, Party and Focus. It plots energy against valence (how positive a song sounds) using scores from ReccoBeats, adds Last.fm crowd tags if you have a free key, and creates one playlist per mood. The rules are plain and editable, with no AI.',
+      'AutoSort files each song into moods like Happy, Sad, Chill, Workout, Party and Focus. It plots energy against valence (how positive a song sounds) using scores from ReccoBeats, adds Last.fm crowd tags if you add a Last.fm key, and creates one playlist per mood. The rules are plain and editable, with no AI.',
     hero: {
       type: 'fanout',
       ariaLabel: 'Example: a made-up 2,431-song playlist called Everything split into six mood playlists: Happy, Chill, Workout, Party, Sad and Focus',
@@ -500,7 +500,7 @@ export const splitPages: FeaturePage[] = [
           title: 'Measure energy and valence',
           text: 'ReccoBeats, a free audio-data service, scores each song’s energy and valence from 0 to 1, along with tempo and danceability.',
         },
-        { title: 'Add crowd tags', text: 'With a free Last.fm key, tags like “chill” or “feel good” back up the numbers and catch songs the scores miss.' },
+        { title: 'Add crowd tags', text: 'With a Last.fm key, tags like “chill” or “feel good” back up the numbers and catch songs the scores miss.' },
         { title: 'Accept and sync', text: 'Pick the mood playlists you want. The daily sync files new songs and removes ones that leave the source.' },
       ],
     },

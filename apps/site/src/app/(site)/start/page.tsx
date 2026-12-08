@@ -9,7 +9,7 @@ import { site } from '@/lib/site';
 
 const PATH = '/start';
 const QUICK_ANSWER =
-  'You need Spotify Premium for the app owner, plus free GitHub and Vercel accounts. Create a Spotify developer app, get a free Last.fm key, deploy AutoSort to Vercel, paste three keys and connect Spotify. It takes about 15 minutes, and AutoSort itself costs nothing. Your copy runs on your own accounts, so your data stays yours.';
+  'You need Spotify Premium for the app owner, plus free GitHub and Vercel accounts. Create a Spotify developer app, deploy AutoSort to Vercel, paste its two keys and connect Spotify. It takes about 15 minutes, and AutoSort itself costs nothing. Your copy runs on your own accounts, so your data stays yours.';
 
 export const metadata: Metadata = pageMetadata({
   title: 'Deploy your own Spotify playlist organizer',
@@ -38,17 +38,17 @@ const NEEDS = [
 const STEPS = [
   {
     title: 'Get your keys',
-    body: 'A Spotify developer app (Client ID and Secret) and a free Last.fm API key.',
+    body: 'A Spotify developer app: its Client ID and Client Secret.',
     time: '~7 min',
     href: '/docs/quick-start#spotify-app',
-    howTo: 'In the Spotify Developer Dashboard, create an app and copy its Client ID and Client Secret (the app owner needs Spotify Premium). Then get a free API key at last.fm/api/account/create.',
+    howTo: 'In the Spotify Developer Dashboard, create an app and copy its Client ID and Client Secret (the app owner needs Spotify Premium).',
   },
   {
     title: 'Deploy AutoSort to Vercel',
-    body: 'Paste all three keys. Vercel sets up the database and schedule.',
+    body: 'Paste both keys. Vercel sets up the database and schedule.',
     time: '~5 min',
     href: '/docs/quick-start',
-    howTo: 'Deploy your own copy of AutoSort to Vercel and paste the three keys. Vercel sets up the database and the daily sync schedule.',
+    howTo: 'Deploy your own copy of AutoSort to Vercel and paste the two keys. Vercel sets up the database and the daily sync schedule.',
   },
   {
     title: 'Connect Spotify and pick your playlist',
@@ -62,7 +62,7 @@ const STEPS = [
 const BEFORE: Array<{ q: string; a: ReactNode }> = [
   {
     q: 'Do I need to know how to code?',
-    a: "No. You'll copy and paste three values and click a few buttons. The docs walk through every screen.",
+    a: "No. You'll copy and paste two values and click a few buttons. The docs walk through every screen.",
   },
   {
     q: 'What does it cost to run?',

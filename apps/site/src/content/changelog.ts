@@ -22,12 +22,41 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 'app-v0-5-0',
+    product: 'App',
+    version: 'v0.5.0',
+    date: '2026-12-08',
+    title: 'Genres without a Last.fm key',
+    latest: true,
+    items: [
+      { kind: 'New', text: 'Genres now come from MusicBrainz, free and without a key. Since December 1, 2026, Last.fm API keys need a paid Last.fm Pro subscription, so Deploy to Vercel no longer asks for one.' },
+      { kind: 'Improved', text: 'LASTFM_API_KEY is optional. With a Pro key AutoSort still uses Last.fm’s richer tags; if Last.fm rejects the key, AutoSort switches to MusicBrainz on its own and Settings shows it. Tags Last.fm already gave you keep working until they expire.' },
+      { kind: 'Improved', text: 'Lookups stop in time for the daily sync to finish, and Sync now, creating and editing playlists wait at most a minute for new data. The rest fills in each night.' },
+      { kind: 'Fixed', text: 'The Sort page no longer looks up album and artist tags while it loads.' },
+    ],
+    notesUrl: `${site.github}/tree/main/apps/web`,
+  },
+  {
+    id: 'engine-v0-4-0',
+    product: 'Engine',
+    version: 'v0.4.0',
+    date: '2026-12-08',
+    title: 'MusicBrainz genre tags',
+    items: [
+      { kind: 'New', text: 'MusicBrainzClient adds trackTopTags, albumTopTags and artistTopTags: community-voted genre tags, rescaled to Last.fm’s 0–100 range. A song’s tags come from the same ISRC search as its original year.' },
+      { kind: 'New', text: 'enrichTracks uses MusicBrainz tags by default (shared client via sharedMusicBrainz, smaller MUSICBRAINZ_TAG_BUDGET), Last.fm when you pass lastfm, and switches to MusicBrainz when Last.fm throws LastfmKeyError. The result says which in tagSource.' },
+      { kind: 'New', text: 'A deadline option stops new lookups at a set time and leaves the rest pending, for time-limited jobs.' },
+      { kind: 'Improved', text: 'Each provider’s cached tags fill gaps for the other, so switching between Last.fm and MusicBrainz doesn’t start over.' },
+    ],
+    notesUrl: `${site.github}/tree/main/packages/core`,
+    npmUrl: `${site.npm}/v/0.4.0`,
+  },
+  {
     id: 'app-v0-4-1',
     product: 'App',
     version: 'v0.4.1',
     date: '2026-11-19',
     title: 'Clearer Spotify rate limits',
-    latest: true,
     items: [
       { kind: 'Fixed', text: 'When Spotify rate-limits your AutoSort, the message now says how long the pause lasts (in Development Mode it can be hours) instead of “try again in a minute”.' },
       { kind: 'Improved', text: 'During a pause, AutoSort stops calling that part of Spotify, so reloads and the daily sync don’t add requests, and the logs show the wait Spotify asked for.' },

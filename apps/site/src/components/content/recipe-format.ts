@@ -150,10 +150,10 @@ const MOOD_EXPLAIN: Record<string, string> = {
 };
 
 const THEME_EXPLAIN: Record<string, string> = {
-  love: 'Last.fm tags like love, romantic or wedding, or a title with love, lover or loving',
-  breakup: 'Last.fm tags like breakup or heartbreak',
-  worship: 'Last.fm tags like worship, praise, Christian, gospel or CCM, or a worship genre',
-  christmas: 'Last.fm tags like Christmas or holiday, or a title like Jingle, Santa or Mistletoe',
+  love: 'tags like love, romantic or wedding, or a title with love, lover or loving',
+  breakup: 'tags like breakup or heartbreak',
+  worship: 'tags like worship, praise, Christian, gospel or CCM, or a worship genre',
+  christmas: 'tags like Christmas or holiday, or a title like Jingle, Santa or Mistletoe',
 };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -172,7 +172,7 @@ export function conditionExplain(c: Condition): string {
       const parts: string[] = [];
       if (c.in?.length)
         parts.push(
-          `Matches when the song's main genre is ${join(c.in.map((g) => GENRE_EXAMPLES[g] ?? `"${g}"`))}, judged from Last.fm tags for the song, its album and its artist, and how it sounds.`,
+          `Matches when the song's main genre is ${join(c.in.map((g) => GENRE_EXAMPLES[g] ?? `"${g}"`))}, judged from genre tags for the song, its album and its artist (from MusicBrainz, or Last.fm with a key), and how it sounds.`,
         );
       if (c.notIn?.length) parts.push(`Leaves out genres that mention ${join(c.notIn.map((g) => GENRE_EXAMPLES[g] ?? `"${g}"`))}.`);
       return parts.join(' ');
@@ -189,17 +189,17 @@ export function conditionExplain(c: Condition): string {
       const parts: string[] = [];
       if (c.in?.length) parts.push(`Matches songs that are ${join(c.in.map((m) => MOOD_EXPLAIN[m] ?? m))}.`);
       if (c.notIn?.length) parts.push(`Leaves out songs that are ${join(c.notIn.map((m) => MOOD_EXPLAIN[m] ?? m))}.`);
-      parts.push('Audio numbers come from ReccoBeats; tags come from Last.fm.');
+      parts.push('Audio numbers come from ReccoBeats; mood tags mostly come from Last.fm, with a key.');
       return parts.join(' ');
     }
     case 'theme': {
       const parts: string[] = [];
-      if (c.in?.length) parts.push(`Matches ${join(c.in.map((t) => THEME_EXPLAIN[t] ?? t))}. Tags need the optional free Last.fm key.`);
+      if (c.in?.length) parts.push(`Matches ${join(c.in.map((t) => THEME_EXPLAIN[t] ?? t))}. Theme tags mostly come from Last.fm, with a key; titles count without one.`);
       if (c.notIn?.length) parts.push(`Leaves out ${join(c.notIn.map((t) => THEME_EXPLAIN[t] ?? t))}.`);
       return parts.join(' ');
     }
     case 'tag':
-      return `Last.fm crowd tags containing ${join((c.in ?? []).map((t) => `"${t}"`))}${c.notIn?.length ? `, leaving out ${join(c.notIn.map((t) => `"${t}"`))}` : ''}.`;
+      return `Crowd tags (MusicBrainz, or Last.fm with a key) containing ${join((c.in ?? []).map((t) => `"${t}"`))}${c.notIn?.length ? `, leaving out ${join(c.notIn.map((t) => `"${t}"`))}` : ''}.`;
     case 'bpm':
       return `Tempo from ReccoBeats: ${range(c.min, c.max, (v) => `${v} BPM`)}. The rule uses the tempo as reported, so a song detected at half or double speed may be left out.`;
     case 'energy':

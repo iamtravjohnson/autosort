@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fiamtravjohnson%2Fautosort%2Ftree%2Fmain%2Fapps%2Fweb&amp;project-name=autosort&amp;repository-name=autosort&amp;env=SPOTIFY_CLIENT_ID%2CSPOTIFY_CLIENT_SECRET%2CLASTFM_API_KEY&amp;envDescription=Your+Spotify+developer+app%E2%80%99s+Client+ID+and+Client+Secret%2C+and+a+free+Last.fm+API+key+%28AutoSort+uses+it+to+tell+genres+apart%29&amp;envLink=https%3A%2F%2Fautosort.app%2Fdocs%2Fquick-start%23keys&amp;stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D&amp;demo-title=AutoSort&amp;demo-description=Turn+one+giant+Spotify+playlist+into+smart+playlists+that+stay+organized.+Free%2C+open+source%2C+and+yours.&amp;demo-url=https%3A%2F%2Fautosort.app&amp;demo-image=https%3A%2F%2Fraw.githubusercontent.com%2Fiamtravjohnson%2Fautosort%2Fmain%2Fdocs%2Fimages%2Fbanner.png"><img src="https://vercel.com/button" alt="Deploy to Vercel" height="32"></a><br>
+  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fiamtravjohnson%2Fautosort%2Ftree%2Fmain%2Fapps%2Fweb&amp;project-name=autosort&amp;repository-name=autosort&amp;env=SPOTIFY_CLIENT_ID%2CSPOTIFY_CLIENT_SECRET&amp;envDescription=Your+Spotify+developer+app%E2%80%99s+Client+ID+and+Client+Secret&amp;envLink=https%3A%2F%2Fautosort.app%2Fdocs%2Fquick-start%23spotify-app&amp;stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D&amp;demo-title=AutoSort&amp;demo-description=Turn+one+giant+Spotify+playlist+into+smart+playlists+that+stay+organized.+Free%2C+open+source%2C+and+yours.&amp;demo-url=https%3A%2F%2Fautosort.app&amp;demo-image=https%3A%2F%2Fraw.githubusercontent.com%2Fiamtravjohnson%2Fautosort%2Fmain%2Fdocs%2Fimages%2Fbanner.png"><img src="https://vercel.com/button" alt="Deploy to Vercel" height="32"></a><br>
   <sub>About 15 minutes on free accounts · or <a href="docs/setup-with-ai.md">have an AI walk you through it</a></sub>
 </p>
 
@@ -72,7 +72,6 @@ You'll need:
 
 - **Spotify Premium** for whoever sets it up (Spotify requires it for developer apps in Development Mode)
 - A **Spotify developer app** (free) for its Client ID and Client Secret
-- A free **[Last.fm API key](https://www.last.fm/api/account/create)**, used to tell genres apart
 - Free **GitHub** and **Vercel** accounts. The Deploy button creates the database for you.
 
 The [quick start](https://autosort.app/docs/quick-start) walks through each step, and [troubleshooting](https://autosort.app/docs/troubleshooting) covers the common errors.
@@ -93,8 +92,9 @@ The [quick start](https://autosort.app/docs/quick-start) walks through each step
 |---|---|
 | Your playlists, songs, explicit flag, release date | Spotify Web API (your account) |
 | BPM, key, energy, mood (valence), danceability, speechiness (tells rapping apart) | [ReccoBeats](https://reccobeats.com) (free, no key) |
-| Original release year (fixes "Greatest Hits" dates) | [MusicBrainz](https://musicbrainz.org) |
-| Genres and crowd tags (country, rap, worship, love songs, sad…) for each song, album and artist | [Last.fm](https://www.last.fm/api) (free key, needed for genre playlists) |
+| Original release year (fixes "Greatest Hits" dates) | [MusicBrainz](https://musicbrainz.org) (free, no key) |
+| Genre tags (country, rap, worship…) for each song, album and artist | [MusicBrainz](https://musicbrainz.org) (free, no key) |
+| Optional: richer crowd tags, including moods and themes (sad, love songs) | [Last.fm](https://www.last.fm/api) (API keys need Last.fm Pro since December 1, 2026) |
 
 AutoSort doesn't send Spotify data to AI models: Spotify's Developer Policy doesn't allow it. Smart playlists are built from transparent rules you can see and edit.
 

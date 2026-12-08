@@ -21,14 +21,14 @@ const TOC = [
 ];
 
 const RULE_FIELDS: Array<[string, string, string]> = [
-  ['Genre', 'is any of Country, Americana', 'Last.fm tags for the song, its album and its artist, checked against how the song sounds'],
+  ['Genre', 'is any of Country, Americana', 'MusicBrainz genre tags (or Last.fm’s, with a key) for the song, its album and its artist, checked against how the song sounds'],
   ['Release year / decade', 'between 1990 and 1999', 'Spotify album release date, corrected to the original year by MusicBrainz'],
   ['Clean only', 'on', 'Spotify explicit flag'],
-  ['Mood', 'is Happy', 'ReccoBeats audio (energy and valence), plus Last.fm tags'],
+  ['Mood', 'is Happy', 'ReccoBeats audio (energy and valence), plus mood tags (mostly from Last.fm)'],
   ['Energy', 'between 70% and 100%', 'ReccoBeats audio'],
   ['BPM', 'between 120 and 150', 'ReccoBeats audio (tempo)'],
   ['Camelot key', 'is any of 8A, 9A', 'ReccoBeats audio (key and mode)'],
-  ['Theme', 'is Love Songs', 'Last.fm tags for the song and album, plus words in the title (e.g. Christmas)'],
+  ['Theme', 'is Love Songs', 'Tags for the song and album (mostly from Last.fm), plus words in the title (e.g. Christmas)'],
   ['Artist', 'is Chris Stapleton', 'Spotify'],
   ['Added to source', 'after Jan 1, 2025', 'When you added it to the source playlist'],
 ];
@@ -116,14 +116,19 @@ export default function HowItWorksPage() {
 
       <DocsSection id="genres" title="How genres are decided" size="xl">
         <P className="leading-[1.65]">
-          Spotify no longer tells apps which genre an artist plays, so AutoSort works it out per song from Last.fm tags, in order of trust: the
+          Spotify no longer tells apps which genre an artist plays, so AutoSort works it out per song from genre tags, in order of trust: the
           song&apos;s own tags, then its album&apos;s, then the main artist&apos;s. Featured artists barely count, and rap needs real rapping in
           the audio. That&apos;s how a rapper&apos;s country song stays out of your Rap playlist. When the evidence is thin, the song is left
           out rather than misfiled, and you can review it in Unmatched or the editor&apos;s optional “Maybe these too?” list. Every song shows a
           one-line reason, like “Album tagged country”.
         </P>
         <P className="leading-[1.65]">
-          Accuracy is measured on Billboard genre-chart number ones (
+          The tags come from <a href="https://musicbrainz.org">MusicBrainz</a>, where the community votes on genres for each recording,
+          album and artist. It&apos;s free and needs no key. With a Last.fm API key (Last.fm Pro only since December 1, 2026), AutoSort uses
+          Last.fm&apos;s tags instead, which add moods and themes like “sad” or “love songs”.
+        </P>
+        <P className="leading-[1.65]">
+          Accuracy is measured on Billboard genre-chart number ones, with Last.fm tags (
           <a href={`${site.github}/blob/main/packages/core/eval/RESULTS.md`}>full results</a>):
         </P>
         <DocsTable head={['Playlist', 'Chart songs it caught', 'Wrong placements']} minWidth={480} rows={ACCURACY.map((r) => [...r])} />
@@ -153,8 +158,11 @@ export default function HowItWorksPage() {
             <strong>Spotify Web API</strong>: your playlists, the explicit flag and album release dates. (Spotify no longer shares artist genres with apps like AutoSort.)
           </li>
           <li>
-            <strong>Last.fm</strong> (free key, needed for genres): crowd tags for each song, album and artist. They decide genres and help
-            themes and moods.
+            <strong>MusicBrainz</strong> (free, no key): genre tags for each song, album and artist, which decide genres.
+          </li>
+          <li>
+            <strong>Last.fm</strong> (optional, needs a Last.fm Pro key): crowd tags for each song, album and artist, used instead of
+            MusicBrainz&apos;s. They decide genres and help themes and moods.
           </li>
           <li>
             <strong>ReccoBeats</strong> (free, no key): BPM, key and mode, energy, valence, danceability, acousticness and speechiness. Spotify

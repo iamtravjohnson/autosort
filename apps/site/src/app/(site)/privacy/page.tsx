@@ -68,8 +68,9 @@ const sections: LegalSection[] = [
           and album release dates.
         </li>
         <li>
-          <strong>Lookups:</strong> BPM, key and energy come from ReccoBeats, original release years from MusicBrainz and optional tags
-          from Last.fm. These lookups send song identifiers (track IDs, ISRCs, artist and song names), not your account details.
+          <strong>Lookups:</strong> BPM, key and energy come from ReccoBeats, original release years and genre tags from MusicBrainz, and
+          optional tags from Last.fm. These lookups send song identifiers (track IDs, ISRCs, artist, album and song names), not your account
+          details.
         </li>
         <li>
           <strong>Tokens:</strong> your Spotify access tokens are stored encrypted in your own database.
