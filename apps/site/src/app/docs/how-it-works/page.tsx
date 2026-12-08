@@ -34,12 +34,12 @@ const RULE_FIELDS: Array<[string, string, string]> = [
 ];
 
 const ACCURACY: Array<[string, string, string]> = [
-  ['Country', '94%', '0 of 101'],
-  ['Rap', '92%', '3 of 85'],
-  ['Rock', '88%', '10 of 137'],
-  ['Latin', '86%', '0 of 50'],
-  ['Pop', '79%', '0 of 181'],
-  ['Worship', '76%', '0 of 37'],
+  ['Country', '100%', '1 of 109'],
+  ['Pop', '90%', '0 of 238'],
+  ['Rock', '90%', '21 of 172'],
+  ['Rap', '89%', '5 of 84'],
+  ['Worship', '80%', '2 of 41'],
+  ['Latin', '79%', '0 of 46'],
 ];
 
 function Arrow() {
@@ -128,10 +128,14 @@ export default function HowItWorksPage() {
           Last.fm&apos;s tags instead, which add moods and themes like “sad” or “love songs”.
         </P>
         <P className="leading-[1.65]">
-          Accuracy is measured on Billboard genre-chart number ones, with Last.fm tags (
-          <a href={`${site.github}/blob/main/packages/core/eval/RESULTS.md`}>full results</a>):
+          Accuracy is measured on 602 Billboard genre-chart number ones, with MusicBrainz tags (
+          <a href={`${site.github}/blob/main/packages/core/eval/RESULTS.md`}>full results, Last.fm&apos;s too</a>):
         </P>
         <DocsTable head={['Playlist', 'Chart songs it caught', 'Wrong placements']} minWidth={480} rows={ACCURACY.map((r) => [...r])} />
+        <P className="leading-[1.65]">
+          Most of Rock&apos;s wrong placements are worship, country and Latin songs that MusicBrainz also tags as a kind of rock (Christian
+          rock, country rock, Latin rock).
+        </P>
       </DocsSection>
 
       <DocsSection id="rules" title="Rules" size="xl">

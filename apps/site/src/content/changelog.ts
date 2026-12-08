@@ -22,12 +22,35 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 'app-v0-5-1',
+    product: 'App',
+    version: 'v0.5.1',
+    date: '2026-12-08',
+    title: 'Genre lookups ride out a busy MusicBrainz',
+    latest: true,
+    items: [
+      { kind: 'Fixed', text: 'When MusicBrainz is busy and a lookup still fails after retries, AutoSort skips just those few songs and keeps going, instead of stopping that kind of lookup until the next sync. The skipped songs are tried again next time.' },
+    ],
+    notesUrl: `${site.github}/tree/main/apps/web`,
+  },
+  {
+    id: 'engine-v0-4-1',
+    product: 'Engine',
+    version: 'v0.4.1',
+    date: '2026-12-08',
+    title: 'Lookups keep going after a failed batch',
+    items: [
+      { kind: 'Fixed', text: 'enrichTracks skips a batch that fails (for example a MusicBrainz 503 after retries) and carries on, leaving it in pending. A step stops for the run only after three failed batches in a row, or when Last.fm rejects the key.' },
+    ],
+    notesUrl: `${site.github}/tree/main/packages/core`,
+    npmUrl: `${site.npm}/v/0.4.1`,
+  },
+  {
     id: 'app-v0-5-0',
     product: 'App',
     version: 'v0.5.0',
     date: '2026-12-08',
     title: 'Genres without a Last.fm key',
-    latest: true,
     items: [
       { kind: 'New', text: 'Genres now come from MusicBrainz, free and without a key. Since December 1, 2026, Last.fm API keys need a paid Last.fm Pro subscription, so Deploy to Vercel no longer asks for one.' },
       { kind: 'Improved', text: 'LASTFM_API_KEY is optional. With a Pro key AutoSort still uses Last.fm’s richer tags; if Last.fm rejects the key, AutoSort switches to MusicBrainz on its own and Settings shows it. Tags Last.fm already gave you keep working until they expire.' },
