@@ -97,7 +97,7 @@ describe('enrichTracks tag lookups', () => {
       artistTopTags: vi.fn(async (name: string) => (name === 'Post Malone' ? POST_MALONE : tags(['country', 100]))),
     };
     const reccobeats = { audioFeatures: vi.fn(async (ids: readonly string[]) => new Map(ids.map((id) => [id, audio({ speechiness: 0.0265 })]))) };
-    const { tracks } = await enrichTracks([track], { lastfm, reccobeats, musicbrainz: null, cache: memoryCache() });
+    const { tracks } = await enrichTracks([track], { lrclib: null, lastfm, reccobeats, musicbrainz: null, cache: memoryCache() });
     expect(lastfm.trackTopTags).toHaveBeenCalledWith('Post Malone', 'I Had Some Help');
     expect(lastfm.albumTopTags).toHaveBeenCalledWith('Post Malone', 'F-1 Trillion');
     expect(lastfm.artistTopTags).toHaveBeenCalledWith('Morgan Wallen');

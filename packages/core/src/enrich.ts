@@ -2,13 +2,14 @@ import { DAY, memoryCache, type Cache } from './cache.js';
 import { classifyTrack } from './classify.js';
 import { cleanAlbum, cleanTitle } from './genre.js';
 import { isLastfmKeyError } from './sources/lastfm.js';
+import { LrclibClient } from './sources/lrclib.js';
 import { sharedMusicBrainz, type MusicBrainzClient } from './sources/musicbrainz.js';
 import { ReccoBeatsClient } from './sources/reccobeats.js';
 import type { SpotifyArtist, SpotifyClient } from './spotify/client.js';
-import type { AudioFeatures, Tag, TrackFacts, TrackRef } from './types.js';
+import type { AudioFeatures, LyricStats, Tag, TrackFacts, TrackRef } from './types.js';
 import { chunk, uniq } from './util.js';
 
-export type EnrichStep = 'artists' | 'audio' | 'years' | 'tags' | 'albumTags' | 'artistTags';
+export type EnrichStep = 'artists' | 'audio' | 'lyrics' | 'years' | 'tags' | 'albumTags' | 'artistTags';
 type TagStep = 'tags' | 'albumTags' | 'artistTags';
 
 /** A source of crowd tags for a song, its album and its artist: Last.fm or MusicBrainz. */
@@ -31,6 +32,11 @@ export interface EnrichOptions {
   cache?: Cache;
   /** Audio features. Default: a keyless ReccoBeats client. Pass null to skip. */
   reccobeats?: Pick<ReccoBeatsClient, 'audioFeatures'> | null;
+  /**
+   * Lyric counts for Love Songs (lines about love, a breakup, faith). Default: a keyless LRCLIB
+   * client. Only the counts are cached; the lyrics aren't kept. Pass null to skip.
+   */
+  lrclib?: Pick<LrclibClient, 'lyricStatsMany'> | null;
   /**
    * Original release years, and the song, album and artist tags that genres are worked out from
    * (unless `lastfm` is given). Free, no key. Default: `sharedMusicBrainz()`, one client per
@@ -70,14 +76,15 @@ export interface EnrichResult {
   tagSource: TagProvider | null;
 }
 
-export const DEFAULT_BUDGET: Record<EnrichStep, number> = { artists: 0, audio: 4000, years: 40, tags: 250, albumTags: 150, artistTags: 150 };
+export const DEFAULT_BUDGET: Record<EnrichStep, number> = { artists: 0, audio: 4000, lyrics: 300, years: 40, tags: 250, albumTags: 150, artistTags: 150 };
 /** Tag-step budgets when tags come from MusicBrainz: about two minutes of lookups. */
 export const MUSICBRAINZ_TAG_BUDGET: Record<TagStep, number> = { tags: 40, albumTags: 30, artistTags: 50 };
-const DEFAULT_TTL_DAYS = { artists: 30, audio: 90, years: 180, tags: 60, albumTags: 60, artistTags: 30, misses: 7 };
+const DEFAULT_TTL_DAYS = { artists: 30, audio: 90, lyrics: 180, years: 180, tags: 60, albumTags: 60, artistTags: 30, misses: 7 };
 
 const NS: Record<Exclude<EnrichStep, TagStep>, string> = {
   artists: 'spotify:artist-genres',
   audio: 'reccobeats:audio',
+  lyrics: 'lrclib:lyric-stats',
   years: 'musicbrainz:year',
 };
 /** Tag caches are kept per provider ("lastfm:song-tags", "musicbrainz:song-tags"…). */
@@ -116,12 +123,13 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
   const cache = opts.cache ?? memoryCache();
   const ttl = { ...DEFAULT_TTL_DAYS, ...opts.ttlDays };
   const reccobeats = opts.reccobeats === undefined ? new ReccoBeatsClient() : opts.reccobeats;
+  const lrclib = opts.lrclib === undefined ? new LrclibClient() : opts.lrclib;
   const musicbrainz = opts.musicbrainz === undefined ? sharedMusicBrainz() : opts.musicbrainz;
   const lastfm = opts.lastfm ?? null;
   const mbTags = isTagSource(musicbrainz) ? musicbrainz : null;
   // Tag budgets follow the provider unless the caller set them.
   const budget: Record<EnrichStep, number> = { ...DEFAULT_BUDGET, ...(!lastfm && mbTags ? MUSICBRAINZ_TAG_BUDGET : {}), ...opts.budget };
-  const pending: Record<EnrichStep, number> = { artists: 0, audio: 0, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
+  const pending: Record<EnrichStep, number> = { artists: 0, audio: 0, lyrics: 0, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
   const errors: EnrichResult['errors'] = [];
   let keyRejected = false;
 
@@ -207,7 +215,13 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
     ? await lookup<AudioFeatures>('audio', NS.audio, uniq(tracks.map((t) => t.id)), (ids) => reccobeats.audioFeatures(ids) as Promise<Map<string, AudioFeatures | null>>, 200)
     : new Map<string, AudioFeatures | null>();
 
-  // 3. Original release years (MusicBrainz, by ISRC).
+  // 3. Lyric counts (LRCLIB), for Love Songs. Quick lookups, so they go before MusicBrainz's slow ones.
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const lyrics = lrclib
+    ? await lookup<LyricStats>('lyrics', NS.lyrics, [...byId.keys()], (ids) => lrclib.lyricStatsMany(ids.map((id) => byId.get(id) as TrackRef)), 20)
+    : new Map<string, LyricStats | null>();
+
+  // 4. Original release years (MusicBrainz, by ISRC).
   const years = musicbrainz
     ? await lookup<number>(
         'years',
@@ -222,7 +236,7 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
       )
     : new Map<string, number | null>();
 
-  // 4. Crowd tags for the song, its album and its artists, each cached on its own, per provider
+  // 5. Crowd tags for the song, its album and its artists, each cached on its own, per provider
   //    (Last.fm's caches keep their old names, so existing data stays valid).
   const byTagKey = new Map(tracks.map((t) => [tagKey(t), t]));
   const byAlbumKey = new Map(tracks.filter((t) => t.album.name).map((t) => [albumKey(t), t]));
@@ -290,6 +304,7 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
       track,
       artistGenres: main?.id ? (genres.get(main.id) ?? []) : [],
       audio: audio.get(track.id) ?? null,
+      lyrics: lyrics.get(track.id) ?? null,
       originalYear: track.isrc ? (years.get(track.isrc) ?? null) : null,
       tags: songTags.get(tagKey(track)) ?? [],
       albumTags: track.album.name ? (albumTags.get(albumKey(track)) ?? []) : [],

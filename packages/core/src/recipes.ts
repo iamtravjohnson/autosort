@@ -72,7 +72,7 @@ export const RECIPES: Recipe[] = [
   {
     slug: 'love-songs',
     name: 'Love Songs',
-    description: 'Songs about love, from crowd tags and titles.',
+    description: 'Songs about love, from their lyrics, titles and crowd tags.',
     rule: { match: 'all', conditions: [{ field: 'theme', in: ['love'] }] },
     order: newest,
   },

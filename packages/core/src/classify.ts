@@ -1,6 +1,7 @@
 import { toCamelot } from './camelot.js';
 import { analyzeGenres } from './genre.js';
-import type { AudioFeatures, GenreBucket, Mood, Tag, Theme, TrackFacts, TrackRef } from './types.js';
+import { lyricsSayBreakup, lyricsSayLove } from './lyrics.js';
+import type { AudioFeatures, GenreBucket, LyricStats, Mood, Tag, Theme, TrackFacts, TrackRef } from './types.js';
 import { uniq } from './util.js';
 
 /** Display names, used for suggested playlist names. */
@@ -62,16 +63,38 @@ const MOOD_TAGS: Record<Mood, RegExp> = {
 };
 
 const THEME_TAGS: Record<Theme, RegExp> = {
-  love: /\b(love|love songs?|romantic|romance|wedding)\b/,
+  // The whole tag, so "love at first listen" and "loved tracks" don't count.
+  love: /^(love|love songs?|romantic|romance|romantic songs?|wedding|wedding songs?|first dance)$/,
   breakup: /\b(breakup|break up|heartbreak|heartbroken)\b/,
   worship: /\b(worship|praise|christian|gospel|ccm)\b/,
   christmas: /\b(christmas|xmas|holiday)\b/,
 };
 
 const THEME_TITLES: Partial<Record<Theme, RegExp>> = {
-  love: /\b(love|lover|loving)\b/i,
+  love: /\b(love|lover|loving|lovin'?)(?=\W|$)/i,
   christmas: /\b(christmas|xmas|santa|jingle|noel|mistletoe)\b/i,
 };
+
+/** Rock, metal and rap lyrics say "love" loosely; there, lyrics alone don't make a love song… */
+const LOOSE_LOVE_GENRES: readonly GenreBucket[] = ['rock', 'metal', 'hip-hop'];
+/** …unless the song is also one of these. */
+const LOVE_SONG_GENRES: readonly GenreBucket[] = ['country', 'pop', 'r&b', 'latin', 'folk'];
+
+/**
+ * Love Songs: a title with "love" in it, a love-song tag, or lyrics mostly about love. When lyrics
+ * are known, a song about leaving isn't a love song, whatever its title says, and a tag alone needs
+ * at least one line about love.
+ */
+function isLoveSong(name: string, songTags: readonly string[], lyrics: LyricStats | null, genres: readonly GenreBucket[]): boolean {
+  const title = (THEME_TITLES.love as RegExp).test(name);
+  const tagged = songTags.some((t) => THEME_TAGS.love.test(t));
+  const known = lyrics !== null && !lyrics.instrumental && lyrics.lines > 0;
+  if (known && lyricsSayBreakup(lyrics)) return false;
+  if (known && tagged && !title && lyrics.love === 0) return false;
+  if (title || tagged) return true;
+  if (!lyrics || !lyricsSayLove(lyrics) || genres.includes('worship')) return false;
+  return !genres.some((g) => LOOSE_LOVE_GENRES.includes(g)) || genres.some((g) => LOVE_SONG_GENRES.includes(g));
+}
 
 /** True if the tempo (or its double/half time) falls in [min, max]. */
 export function inTempoRange(tempo: number, min: number, max: number): boolean {
@@ -91,6 +114,8 @@ export interface ClassifyInput {
   audio?: AudioFeatures | null;
   /** First release year of the recording (e.g. from MusicBrainz). */
   originalYear?: number | null;
+  /** Counts from the song's lyrics (LRCLIB), for Love Songs. */
+  lyrics?: LyricStats | null;
   /** Crowd tags for the song itself, strongest first (e.g. Last.fm track tags). */
   tags?: readonly Tag[];
   /** Crowd tags for the song's album. */
@@ -134,9 +159,10 @@ export function classifyTrack(input: ClassifyInput): TrackFacts {
   for (const [mood, pattern] of Object.entries(MOOD_TAGS) as Array<[Mood, RegExp]>) if (songTags.some((t) => pattern.test(t))) moods.add(mood);
 
   const themes = new Set<Theme>();
-  for (const [theme, pattern] of Object.entries(THEME_TAGS) as Array<[Theme, RegExp]>) if (songTags.some((t) => pattern.test(t))) themes.add(theme);
-  for (const [theme, pattern] of Object.entries(THEME_TITLES) as Array<[Theme, RegExp]>) if (pattern.test(track.name)) themes.add(theme);
+  for (const [theme, pattern] of Object.entries(THEME_TAGS) as Array<[Theme, RegExp]>) if (theme !== 'love' && songTags.some((t) => pattern.test(t))) themes.add(theme);
+  for (const [theme, pattern] of Object.entries(THEME_TITLES) as Array<[Theme, RegExp]>) if (theme !== 'love' && pattern.test(track.name)) themes.add(theme);
   if (genreBuckets.includes('worship')) themes.add('worship');
+  if (!themes.has('christmas') && isLoveSong(track.name, songTags, input.lyrics ?? null, genreBuckets)) themes.add('love');
 
   return {
     ...track,

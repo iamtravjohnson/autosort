@@ -226,12 +226,12 @@ describe('enrichTracks', () => {
     const musicbrainz = { originalYear: vi.fn(async () => 1994) };
     const cache = memoryCache();
 
-    const first = await enrichTracks(tracks, { spotify, reccobeats, musicbrainz, cache, budget: { years: 1, artists: 400 } });
+    const first = await enrichTracks(tracks, { lrclib: null, spotify, reccobeats, musicbrainz, cache, budget: { years: 1, artists: 400 } });
     expect(first.pending.years).toBe(1);
     expect(first.complete).toBe(false);
     expect(first.tracks[0]).toMatchObject({ genreBuckets: ['country'], camelot: '8A', year: 1994 });
 
-    const second = await enrichTracks(tracks, { spotify, reccobeats, musicbrainz, cache, budget: { artists: 400 } });
+    const second = await enrichTracks(tracks, { lrclib: null, spotify, reccobeats, musicbrainz, cache, budget: { artists: 400 } });
     expect(second.complete).toBe(true);
     expect(spotify.artists).toHaveBeenCalledTimes(1);
     expect(reccobeats.audioFeatures).toHaveBeenCalledTimes(1);
@@ -241,7 +241,7 @@ describe('enrichTracks', () => {
   it('keeps going when a source fails and leaves the work pending', async () => {
     const spotify = { artists: vi.fn(async () => new Map()) };
     const reccobeats = { audioFeatures: vi.fn(async () => Promise.reject(new Error('down'))) };
-    const result = await enrichTracks([ref({ id: 'z' })], { spotify, reccobeats, musicbrainz: null });
+    const result = await enrichTracks([ref({ id: 'z' })], { lrclib: null, spotify, reccobeats, musicbrainz: null });
     expect(result.pending.audio).toBe(1);
     expect(result.errors[0]).toMatchObject({ step: 'audio', message: 'down' });
     expect(result.tracks[0]?.audio).toBeNull();
@@ -258,14 +258,14 @@ describe('enrichTracks', () => {
     const musicbrainz = tagSource([{ name: 'country', count: 100 }]);
     const cache = memoryCache();
     const tracks = [ref({ id: 'c', isrc: 'ISRC1', artist: 'Morgan Wallen' })];
-    const result = await enrichTracks(tracks, { reccobeats: null, musicbrainz, cache });
+    const result = await enrichTracks(tracks, { lrclib: null, reccobeats: null, musicbrainz, cache });
     expect(result.tagSource).toBe('musicbrainz');
     expect(musicbrainz.trackTopTags).toHaveBeenCalledWith('Morgan Wallen', tracks[0]!.name, 'ISRC1');
     expect(result.tracks[0]?.genreBuckets).toEqual(['country']);
     expect((await cache.getMany('musicbrainz:artist-tags', ['morgan wallen'])).size).toBe(1);
 
     const many = Array.from({ length: MUSICBRAINZ_TAG_BUDGET.artistTags + 5 }, (_, i) => ref({ id: `m${i}` }));
-    const big = await enrichTracks(many, { reccobeats: null, musicbrainz: tagSource([]), cache });
+    const big = await enrichTracks(many, { lrclib: null, reccobeats: null, musicbrainz: tagSource([]), cache });
     expect(big.pending.artistTags).toBe(5);
   });
 
@@ -273,7 +273,7 @@ describe('enrichTracks', () => {
     const rejected = new LastfmKeyError('Last.fm rejected the API key', 403);
     const lastfm = { trackTopTags: vi.fn(async () => Promise.reject(rejected)), albumTopTags: vi.fn(async () => []), artistTopTags: vi.fn(async () => []) };
     const musicbrainz = tagSource([{ name: 'worship', count: 100 }]);
-    const result = await enrichTracks([ref({ id: 'w', artist: 'Elevation Worship' })], { reccobeats: null, musicbrainz, lastfm, budget: { tags: 500 } });
+    const result = await enrichTracks([ref({ id: 'w', artist: 'Elevation Worship' })], { lrclib: null, reccobeats: null, musicbrainz, lastfm, budget: { tags: 500 } });
     expect(result.tagSource).toBe('musicbrainz');
     expect(result.errors).toEqual([expect.objectContaining({ step: 'tags', code: 'lastfm-key-rejected' })]);
     expect(lastfm.artistTopTags).not.toHaveBeenCalled();
@@ -287,14 +287,14 @@ describe('enrichTracks', () => {
     await cache.setMany('lastfm:artist-tags', [['luke combs', [{ name: 'country', count: 100 }]]], 86_400);
     // MusicBrainz reuses the cached Last.fm tags instead of looking the artist up again.
     const musicbrainz = tagSource([{ name: 'rock', count: 100 }]);
-    const viaMb = await enrichTracks([track], { reccobeats: null, musicbrainz, cache });
+    const viaMb = await enrichTracks([track], { lrclib: null, reccobeats: null, musicbrainz, cache });
     expect(musicbrainz.artistTopTags).not.toHaveBeenCalled();
     expect(viaMb.tracks[0]?.genreBuckets).toEqual(['country']);
     // With Last.fm, a key it hasn't looked up yet falls back to cached MusicBrainz tags.
     const other = ref({ id: 'o', artist: 'Elevation Worship' });
     await cache.setMany('musicbrainz:artist-tags', [['elevation worship', [{ name: 'contemporary christian', count: 100 }]]], 86_400);
     const lastfm = { trackTopTags: vi.fn(async () => []), albumTopTags: vi.fn(async () => []), artistTopTags: vi.fn(async () => []) };
-    const viaLastfm = await enrichTracks([other], { reccobeats: null, musicbrainz: null, lastfm, cache, budget: { artistTags: 0 } });
+    const viaLastfm = await enrichTracks([other], { lrclib: null, reccobeats: null, musicbrainz: null, lastfm, cache, budget: { artistTags: 0 } });
     expect(viaLastfm.tracks[0]?.genreBuckets).toEqual(['worship']);
   });
 
@@ -305,7 +305,7 @@ describe('enrichTracks', () => {
       return [{ name: 'country', count: 100 }];
     });
     const tracks = Array.from({ length: 12 }, (_, i) => ref({ id: `b${i}`, artist: `A${i}` }));
-    const result = await enrichTracks(tracks, { reccobeats: null, musicbrainz });
+    const result = await enrichTracks(tracks, { lrclib: null, reccobeats: null, musicbrainz });
     // Batches of 5: the second batch (A5–A9) fails at A7, the third still runs.
     expect(musicbrainz.artistTopTags).toHaveBeenCalledWith('A11');
     expect(result.pending.artistTags).toBe(5);
@@ -317,7 +317,7 @@ describe('enrichTracks', () => {
     const musicbrainz = tagSource([]);
     musicbrainz.artistTopTags.mockRejectedValue(new Error('MusicBrainz artist search failed (503)'));
     const tracks = Array.from({ length: 20 }, (_, i) => ref({ id: `g${i}`, artist: `G${i}` }));
-    const result = await enrichTracks(tracks, { reccobeats: null, musicbrainz });
+    const result = await enrichTracks(tracks, { lrclib: null, reccobeats: null, musicbrainz });
     expect(musicbrainz.artistTopTags).toHaveBeenCalledTimes(3);
     expect(result.pending.artistTags).toBe(20);
     expect(result.errors.filter((e) => e.step === 'artistTags')).toHaveLength(3);
@@ -325,7 +325,7 @@ describe('enrichTracks', () => {
 
   it('stops starting lookups after the deadline and leaves them pending', async () => {
     const musicbrainz = tagSource([]);
-    const result = await enrichTracks([ref({ id: 'd', isrc: 'I9' })], { reccobeats: null, musicbrainz, deadline: Date.now() - 1 });
+    const result = await enrichTracks([ref({ id: 'd', isrc: 'I9' })], { lrclib: null, reccobeats: null, musicbrainz, deadline: Date.now() - 1 });
     expect(musicbrainz.originalYear).not.toHaveBeenCalled();
     expect(musicbrainz.artistTopTags).not.toHaveBeenCalled();
     expect(result.pending).toMatchObject({ years: 1, tags: 1, artistTags: 1, albumTags: 1 });

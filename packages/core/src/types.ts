@@ -75,6 +75,20 @@ export interface Tag {
   count: number;
 }
 
+/** Counts from a song's lyrics (see `countLyrics`). The lyrics themselves are never kept. */
+export interface LyricStats {
+  /** Lines of lyrics, not counting section labels like "[Chorus]". */
+  lines: number;
+  /** Lines about loving someone. */
+  love: number;
+  /** Lines about leaving, crying or cheating. */
+  breakup: number;
+  /** Lines about God. */
+  faith: number;
+  /** The song has no lyrics. */
+  instrumental?: boolean;
+}
+
 /** A track plus everything AutoSort knows about it. Rules and sorting run on this. */
 export interface TrackFacts extends TrackRef {
   /** Raw genre strings from the track's artists (Spotify). */
