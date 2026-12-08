@@ -251,7 +251,7 @@ describe('enrichTracks', () => {
     originalYear: vi.fn(async () => null),
     trackTopTags: vi.fn(async () => [] as Tag[]),
     albumTopTags: vi.fn(async () => [] as Tag[]),
-    artistTopTags: vi.fn(async () => artistTags),
+    artistTopTags: vi.fn(async (_artist: string) => artistTags),
   });
 
   it('uses MusicBrainz tags when there is no Last.fm client, with its own cache and budget', async () => {
@@ -296,6 +296,31 @@ describe('enrichTracks', () => {
     const lastfm = { trackTopTags: vi.fn(async () => []), albumTopTags: vi.fn(async () => []), artistTopTags: vi.fn(async () => []) };
     const viaLastfm = await enrichTracks([other], { reccobeats: null, musicbrainz: null, lastfm, cache, budget: { artistTags: 0 } });
     expect(viaLastfm.tracks[0]?.genreBuckets).toEqual(['worship']);
+  });
+
+  it('skips a batch that fails once and keeps looking up the rest', async () => {
+    const musicbrainz = tagSource([{ name: 'country', count: 100 }]);
+    musicbrainz.artistTopTags.mockImplementation(async (name: string) => {
+      if (name === 'A7') throw new Error('MusicBrainz artist search failed (503)');
+      return [{ name: 'country', count: 100 }];
+    });
+    const tracks = Array.from({ length: 12 }, (_, i) => ref({ id: `b${i}`, artist: `A${i}` }));
+    const result = await enrichTracks(tracks, { reccobeats: null, musicbrainz });
+    // Batches of 5: the second batch (A5–A9) fails at A7, the third still runs.
+    expect(musicbrainz.artistTopTags).toHaveBeenCalledWith('A11');
+    expect(result.pending.artistTags).toBe(5);
+    expect(result.errors).toEqual([expect.objectContaining({ step: 'artistTags' })]);
+    expect(result.tracks.find((t) => t.id === 'b11')?.genreBuckets).toEqual(['country']);
+  });
+
+  it('gives up on a step after three failed batches in a row', async () => {
+    const musicbrainz = tagSource([]);
+    musicbrainz.artistTopTags.mockRejectedValue(new Error('MusicBrainz artist search failed (503)'));
+    const tracks = Array.from({ length: 20 }, (_, i) => ref({ id: `g${i}`, artist: `G${i}` }));
+    const result = await enrichTracks(tracks, { reccobeats: null, musicbrainz });
+    expect(musicbrainz.artistTopTags).toHaveBeenCalledTimes(3);
+    expect(result.pending.artistTags).toBe(20);
+    expect(result.errors.filter((e) => e.step === 'artistTags')).toHaveLength(3);
   });
 
   it('stops starting lookups after the deadline and leaves them pending', async () => {

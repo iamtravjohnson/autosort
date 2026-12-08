@@ -81,7 +81,9 @@ const NS: Record<Exclude<EnrichStep, TagStep>, string> = {
   years: 'musicbrainz:year',
 };
 /** Tag caches are kept per provider ("lastfm:song-tags", "musicbrainz:song-tags"…). */
-const TAG_NS: Record<TagStep, string> = { tags: 'song-tags', albumTags: 'album-tags', artistTags: 'artist-tags' };
+/** A step gives up for this run after this many failed batches in a row. */
+const MAX_FAILED_BATCHES = 3;
+const TAG_NS: Record<TagStep, string> ={ tags: 'song-tags', albumTags: 'album-tags', artistTags: 'artist-tags' };
 const TAG_STEPS = Object.keys(TAG_NS) as TagStep[];
 /**
  * MusicBrainz lookups take a second or more each (longer when it's busy), so they run in small
@@ -146,6 +148,7 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
     const todo = missing.slice(0, budget[step]);
     pending[step] = missing.length - todo.length;
     let done = 0;
+    let failedInARow = 0;
     for (const batch of chunk(todo, batchSize)) {
       if (opts.deadline !== undefined && Date.now() >= opts.deadline) {
         pending[step] += todo.length - done;
@@ -162,12 +165,18 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
         }
         if (hits.length) await cache.setMany(namespace, hits, ttl[step] * DAY);
         if (misses.length) await cache.setMany(namespace, misses, ttl.misses * DAY);
+        failedInARow = 0;
       } catch (err) {
         const rejected = isLastfmKeyError(err);
         keyRejected ||= rejected;
         errors.push({ step, message: err instanceof Error ? err.message : String(err), ...(rejected ? { code: 'lastfm-key-rejected' as const } : {}) });
-        pending[step] += todo.length - done;
-        break;
+        // A rejected key, or a source that keeps failing, ends the step. A one-off failure (MusicBrainz
+        // often answers 503 "busy" even after retries) only skips this batch, which stays pending.
+        if (rejected || ++failedInARow >= MAX_FAILED_BATCHES) {
+          pending[step] += todo.length - done;
+          break;
+        }
+        pending[step] += batch.length;
       }
       done += batch.length;
       opts.onProgress?.({ step, done, total: todo.length });
