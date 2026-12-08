@@ -31,7 +31,6 @@ const NEEDS = [
   },
   { title: 'GitHub account', body: 'Holds your copy of the code.', ...FREE },
   { title: 'Vercel account', body: 'Runs the app and the daily sync.', ...FREE },
-  { title: 'Last.fm account', body: 'For the API key AutoSort uses to tell genres apart.', ...FREE },
   { title: 'Storage', body: 'Nothing to sign up for: Vercel creates it during deploy.', ...FREE },
 ];
 

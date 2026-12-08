@@ -475,7 +475,7 @@ export const splitPages: FeaturePage[] = [
     h1: 'Split a Spotify playlist by mood',
     metaTitle: 'Split a Spotify playlist by mood',
     metaDescription:
-      'Turn one Spotify playlist into Happy, Sad, Chill, Workout, Party and Focus playlists using energy, valence and Last.fm tags. Free, open-source, no AI.',
+      'Turn one Spotify playlist into Happy, Sad, Chill, Workout, Party and Focus playlists using each song’s energy and valence. Free, open-source, no AI.',
     quickAnswer:
       'AutoSort files each song into moods like Happy, Sad, Chill, Workout, Party and Focus. It plots energy against valence (how positive a song sounds) using scores from ReccoBeats, adds Last.fm crowd tags if you add a Last.fm key, and creates one playlist per mood. The rules are plain and editable, with no AI.',
     hero: {
@@ -576,7 +576,7 @@ export const splitPages: FeaturePage[] = [
       },
       {
         q: 'What if a song has no audio data?',
-        a: 'It can still get a mood from Last.fm tags. A song with no scores and no tags doesn’t match a mood rule, so it stays out of mood playlists instead of being guessed.',
+        a: 'It can still get a mood from crowd tags (mostly Last.fm’s, if you add a Last.fm key). A song with no scores and no mood tags doesn’t match a mood rule, so it stays out of mood playlists instead of being guessed.',
       },
     ],
     cta: { title: 'Find the moods hiding in your playlist', body: FREE_BODY },
