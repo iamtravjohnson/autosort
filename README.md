@@ -51,7 +51,7 @@ Type what you want, like "90s country love songs" or "clean rap for the gym". Au
 ### Genres you can check
 
 <p align="center">
-  <img src="docs/images/genres.png" alt="Accurate genres: a rapper's country song stays out of Rap. Shown: a Billboard chart test across 602 genre-chart number ones, catching 94% of Country, 92% of Rap, 88% of Rock, 86% of Latin, 79% of Pop and 76% of Worship songs, and a song explained as in Country because its song and album are tagged country.">
+  <img src="docs/images/genres.png" alt="Accurate genres: a rapper's country song stays out of Rap. Shown: a Billboard chart test across 602 genre-chart number ones, catching 100% of Country, 90% of Pop, 90% of Rock, 89% of Rap, 80% of Worship and 79% of Latin songs, and a song explained as in Country because its song and album are tagged country.">
 </p>
 
 The playlist editor shows why each song got its genre. The genre rules are tested against Billboard chart number ones, and [the results are in the repo](packages/core/eval/RESULTS.md).
