@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: 'Sort a playlist' };
  * Lookup budget for this page. Sorting only needs audio data (BPM, key, energy), so genre, year
  * and tag lookups use what's already cached instead of making the page wait on slow services.
  */
-const SORT_BUDGET = { artists: 0, audio: 4000, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
+const SORT_BUDGET = { artists: 0, audio: 4000, lyrics: 0, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
 
 const HEADER_BG = 'linear-gradient(180deg, #2C5A4C 0%, #1B3029 55%, #141416 100%)';
 

@@ -71,11 +71,13 @@ export function AnalyzeProgress({ name, state, doneLabel, extra }: { name: strin
   const songs = state.songs ?? 0;
   const pending = state.lastPending;
   const audio = sum(state.steps.audio);
+  const lyrics = sum(state.steps.lyrics);
   const roundGenres = sum(state.steps.tags, state.steps.albumTags, state.steps.artistTags);
   const years = sum(state.steps.years);
 
   // Steps finished in an earlier round stay finished.
   const audioDone = finished || pending?.audio === 0 || (audio.total > 0 && audio.done >= audio.total);
+  const lyricsDone = finished || pending?.lyrics === 0 || (lyrics.total > 0 && lyrics.done >= lyrics.total);
   // Genre lookups count across rounds: earlier rounds plus this one, out of everything known so far.
   const genresDone = state.genresDoneBefore + roundGenres.done;
   const genresTotal = state.round > 1 && state.genresLeft !== null ? state.genresDoneBefore + state.genresLeft : roundGenres.total;
@@ -129,6 +131,11 @@ export function AnalyzeProgress({ name, state, doneLabel, extra }: { name: strin
           label="Tempo, key and energy"
           detail={audioDone && read ? `${songs.toLocaleString('en-US')} songs` : audio.total > 0 ? of(audio, 'songs') : read ? 'checking…' : ''}
           state={audioDone ? 'done' : read ? 'working' : 'waiting'}
+        />
+        <Row
+          label="Lyrics, for Love Songs"
+          detail={lyricsDone && lyrics.total === 0 ? (read ? 'already looked up' : '') : lyrics.total > 0 ? of(lyrics, 'songs') : read ? 'checking…' : ''}
+          state={lyricsDone ? 'done' : read ? 'working' : 'waiting'}
         />
         <Row
           label="Genres from song, album and artist tags"

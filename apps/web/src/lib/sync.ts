@@ -28,13 +28,14 @@ const RUN_RETENTION_DAYS = 30;
 /**
  * Per-run lookup budgets sized to finish inside a 300-second function. Big libraries fill in over a
  * few runs. Spotify artist genres are off: Spotify no longer returns them to developer-mode apps.
+ * Lyric lookups (LRCLIB, for Love Songs) take about a quarter second each and run four at a time.
  * Last.fm allows about 5 requests a second; MusicBrainz (genres without a Last.fm key, and original
  * years) about one, so its budgets are smaller. A song's year and its MusicBrainz song tags come
  * from the same request, so their budgets match.
  */
 const BUDGET = {
-  lastfm: { artists: 0, audio: 4000, years: 60, tags: 150, albumTags: 100, artistTags: 120 },
-  musicbrainz: { artists: 0, audio: 4000, years: 40, tags: 40, albumTags: 30, artistTags: 60 },
+  lastfm: { artists: 0, audio: 4000, lyrics: 300, years: 60, tags: 150, albumTags: 100, artistTags: 120 },
+  musicbrainz: { artists: 0, audio: 4000, lyrics: 300, years: 40, tags: 40, albumTags: 30, artistTags: 60 },
 };
 /** Lookups stop starting this long into a run, leaving time to write playlists before the 300 s limit. */
 const LOOKUP_WINDOW_MS = 170_000;
@@ -130,10 +131,10 @@ async function readSourceTracks(client: SpotifyClient, source: Source): Promise<
  * lookups are done (up to five; the nightly sync finishes the rest).
  */
 const INTERACTIVE_BUDGET = {
-  lastfm: { artists: 0, audio: 4000, years: 60, tags: 220, albumTags: 150, artistTags: 150 },
-  musicbrainz: { artists: 0, audio: 4000, years: 50, tags: 50, albumTags: 40, artistTags: 80 },
+  lastfm: { artists: 0, audio: 4000, lyrics: 500, years: 60, tags: 220, albumTags: 150, artistTags: 150 },
+  musicbrainz: { artists: 0, audio: 4000, lyrics: 500, years: 50, tags: 50, albumTags: 40, artistTags: 80 },
 };
-const NO_LOOKUPS = { artists: 0, audio: 0, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
+const NO_LOOKUPS = { artists: 0, audio: 0, lyrics: 0, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
 /** A watched round stops starting lookups after this, well inside the route's 300 s limit. */
 const ROUND_WINDOW_MS = 200_000;
 
@@ -161,11 +162,11 @@ export async function analyzeSource(
     const B = INTERACTIVE_BUDGET[provider];
     const deadline = opts.deadline ?? Date.now() + ROUND_WINDOW_MS;
     const tags = { tags: B.tags, albumTags: B.albumTags, artistTags: B.artistTags };
-    // ReccoBeats, MusicBrainz and Last.fm are separate services: look them up side by side, then
-    // classify everything from the cache. Without Last.fm, years and genres both come from
-    // MusicBrainz, one request at a time, so they share one pass.
+    // ReccoBeats, LRCLIB, MusicBrainz and Last.fm are separate services: look them up side by side,
+    // then classify everything from the cache. Without Last.fm, years and genres both come from
+    // MusicBrainz, one request at a time, so they share one pass. Lyrics follow audio in the first pass.
     const passes = await Promise.all([
-      enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, audio: B.audio }, onProgress }),
+      enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, audio: B.audio, lyrics: B.lyrics }, deadline, onProgress }),
       lastfm
         ? enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, years: B.years }, deadline, onProgress })
         : enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, years: B.years, ...tags }, deadline, onProgress }),
@@ -174,7 +175,7 @@ export async function analyzeSource(
     const tagPass = passes[2] ?? passes[1];
     result = await enrichTracks(refs, { ...base, budget: NO_LOOKUPS });
     // The final pass only reads the cache; keep what's still pending from the lookup passes.
-    result.pending = { ...result.pending, years: passes[1].pending.years, tags: tagPass.pending.tags, albumTags: tagPass.pending.albumTags, artistTags: tagPass.pending.artistTags };
+    result.pending = { ...result.pending, lyrics: passes[0].pending.lyrics, years: passes[1].pending.years, tags: tagPass.pending.tags, albumTags: tagPass.pending.albumTags, artistTags: tagPass.pending.artistTags };
     await noteTagSource(tagPass);
   } else {
     result = await enrichTracks(refs, { ...base, budget: BUDGET[provider], deadline: opts.deadline ?? Date.now() + LOOKUP_WINDOW_MS, onProgress });

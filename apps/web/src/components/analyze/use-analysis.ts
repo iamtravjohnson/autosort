@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { withBase } from '@/lib/base-path';
 
-type Step = 'audio' | 'years' | 'tags' | 'albumTags' | 'artistTags' | 'artists';
+type Step = 'audio' | 'lyrics' | 'years' | 'tags' | 'albumTags' | 'artistTags' | 'artists';
 type Count = { done: number; total: number };
 
 export interface AnalysisState {
