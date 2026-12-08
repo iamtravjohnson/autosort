@@ -54,8 +54,8 @@ importers:
   apps/web:
     dependencies:
       '@autosort/core':
-        specifier: ^0.4.1
-        version: 0.4.1
+        specifier: ^0.4.2
+        version: 0.4.2
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(postgres@4.1.1)
@@ -131,8 +131,8 @@ packages:
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
 
-  '@autosort/core@0.4.1':
-    resolution: {integrity: sha512-bghxS1wXvzK71PLYnBCLAMcL/HaN2XCqgLO+kZrzgD3L/XElJaf4GeQGQKZLVpp/1X94VS7MsIe0WuV+8G0NJw==}
+  '@autosort/core@0.4.2':
+    resolution: {integrity: sha512-+zv/WWR5CeqxXO4D5z07eHGczQzIJo/Vb1CDObJV2iFHB4AGNmPkOebxNtNCQCKNR/v3PkDR0mg1bNNq5I7Dsw==}
     engines: {node: '>=20'}
 
   '@babel/code-frame@7.29.7':
@@ -2975,7 +2975,7 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
-  '@autosort/core@0.4.1':
+  '@autosort/core@0.4.2':
     dependencies:
       zod: 4.6.7
 
