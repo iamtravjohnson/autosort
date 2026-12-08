@@ -125,7 +125,7 @@ export default function HowItWorksPage() {
         <P className="leading-[1.65]">
           The tags come from <a href="https://musicbrainz.org">MusicBrainz</a>, where the community votes on genres for each recording,
           album and artist. It&apos;s free and needs no key. With a Last.fm API key (Last.fm Pro only since December 1, 2026), AutoSort uses
-          Last.fm&apos;s tags instead, which add moods and themes like “sad” or “love songs”.
+          Last.fm&apos;s tags instead, which add moods like “sad” or “chill”. Love Songs doesn&apos;t need them: it reads lyrics.
         </P>
         <P className="leading-[1.65]">
           Accuracy is measured on 602 Billboard genre-chart number ones, with MusicBrainz tags (
