@@ -20,7 +20,7 @@ export const BUCKET_PATTERNS: Array<[GenreBucket, RegExp]> = [
     'electronic',
     /\b(edm|house|techno|trance|dubstep|electro|electronic|electronica|drum and bass|dnb|garage|big room|future bass|hardstyle)\b/,
   ],
-  ['latin', /\b(latin|reggaeton|bachata|salsa|cumbia|corrido|corridos|banda|regional mexican|urbano latino)\b/],
+  ['latin', /\b(latin|reggaeton|bachata|salsa|cumbia|corrido|corridos|banda|regional mexican|urbano latino|rock en espa[ñn]ol)\b/],
   ['jazz', /\b(jazz|bebop|big band)\b/],
   ['classical', /\b(classical|orchestra|orchestral|baroque|opera|symphony)\b/],
   ['folk', /\b(folk|singer-songwriter)\b/],
@@ -34,16 +34,25 @@ export const BUCKET_PATTERNS: Array<[GenreBucket, RegExp]> = [
 /** Tags that deny a genre ("not country", "non-rap") say nothing useful about it. */
 const NEGATED = /\b(not|non|no|never|anti)[ -]/;
 
+/** Scenes that borrow rock's sound: "country rock" and "latin rock" fans mean the scene, not Rock. */
+const ROCK_SCENES: readonly GenreBucket[] = ['country', 'latin'];
+
+/** The genres one tag names. */
+function bucketsForTag(raw: string): GenreBucket[] {
+  const s = raw.toLowerCase().trim();
+  if (NEGATED.test(s)) return [];
+  const hits = BUCKET_PATTERNS.filter(([, pattern]) => pattern.test(s)).map(([bucket]) => bucket);
+  // "Christian rock", "gospel rap": worship music in that style, so it counts as worship only.
+  if (hits.includes('worship')) return ['worship'];
+  // A list of three or more genres ("pop / rock / hip-hop / electronic") is a catch-all, not evidence.
+  if (hits.length >= 3 && /[/,;|+]/.test(s)) return [];
+  // "Country rock", "latin rock": the scene counts, not Rock.
+  if (hits.includes('rock') && hits.some((b) => ROCK_SCENES.includes(b))) return hits.filter((b) => b !== 'rock');
+  return hits;
+}
+
 export function genreBucketsFor(strings: readonly string[]): GenreBucket[] {
-  const found = new Set<GenreBucket>();
-  for (const raw of strings) {
-    const s = raw.toLowerCase();
-    if (NEGATED.test(s)) continue;
-    const hits = BUCKET_PATTERNS.filter(([, pattern]) => pattern.test(s)).map(([bucket]) => bucket);
-    // "Christian rock", "gospel rap": worship music in that style, so it counts as worship only.
-    for (const b of hits.includes('worship') ? (['worship'] as GenreBucket[]) : hits) found.add(b);
-  }
-  return [...found];
+  return [...new Set(strings.flatMap(bucketsForTag))];
 }
 
 /** Weights and thresholds. Exported so the test harness can tune them and apps can show them. */
@@ -77,6 +86,11 @@ export const GENRE_TUNING = {
   secondaryRapSpeechiness: 0.06,
   /** Worship wins unless another genre scores at least this many times higher. */
   worshipDominance: 1.25,
+  /**
+   * Rock counts for a worship song only when it scores at least this share of worship. Contemporary
+   * Christian music is often tagged rock or pop rock for its sound, and its listeners don't mean Rock.
+   */
+  worshipRockShare: 1,
   /** Worship counts at this score even when another genre leads (a worship artist's "pop" album). */
   worshipStickyScore: 1.4,
 } as const;
@@ -222,7 +236,12 @@ export function analyzeGenres(e: GenreEvidence): GenreResult {
   // be much stronger to count; a genre the song's own or album tags back (Christian country) stays,
   // so the song lands in both playlists.
   if (buckets.includes('worship'))
-    buckets = buckets.filter((b) => b === 'worship' || (own.get(b) ?? 0) > 0 || score(b) >= score('worship') * t.worshipDominance);
+    buckets = buckets.filter(
+      (b) =>
+        b === 'worship' ||
+        score(b) >= score('worship') * t.worshipDominance ||
+        ((own.get(b) ?? 0) > 0 && (b !== 'rock' || score(b) >= score('worship') * t.worshipRockShare)),
+    );
   const near = ranked.filter(([b, s]) => !buckets.includes(b) && s >= t.nearScore).map(([b]) => b);
   const second = ranked.find(([b]) => !buckets.includes(b))?.[1] ?? 0;
   const confidence: GenreResult['confidence'] =

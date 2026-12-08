@@ -12,6 +12,16 @@ describe('genre buckets', () => {
     expect(genreBucketsFor(['rhythm and blues'])).toEqual(['r&b']);
     expect(genreBucketsFor(['dubstep'])).toEqual(['electronic']);
   });
+  it('counts the scene, not Rock, for country rock and latin rock', () => {
+    expect(genreBucketsFor(['country rock'])).toEqual(['country']);
+    expect(genreBucketsFor(['latin rock', 'rock en español'])).toEqual(['latin']);
+    expect(genreBucketsFor(['rap rock']).sort()).toEqual(['hip-hop', 'rock']);
+    expect(genreBucketsFor(['pop rock']).sort()).toEqual(['pop', 'rock']);
+  });
+  it('ignores catch-all tags that list three or more genres', () => {
+    expect(genreBucketsFor(['pop / rock / hip-hop / electronic'])).toEqual([]);
+    expect(genreBucketsFor(['pop/rock']).sort()).toEqual(['pop', 'rock']);
+  });
 });
 
 describe('classifyTrack', () => {

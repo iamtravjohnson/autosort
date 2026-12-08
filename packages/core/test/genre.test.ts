@@ -48,6 +48,19 @@ describe('analyzeGenres', () => {
     expect(worshipBand.buckets).toEqual(['worship']);
   });
 
+  it("keeps contemporary Christian songs tagged rock out of Rock unless rock leads", () => {
+    // Shapes from MusicBrainz: Crowder's "Good God Almighty", Needtobreathe's "Brother".
+    const ccm = analyzeGenres({ albumTags: tags(['contemporary christian', 100], ['rock', 100]), artistTags: tags(['contemporary christian', 100]) });
+    expect(ccm.buckets).toEqual(['worship']);
+    expect(ccm.near).toContain('rock');
+    const band = analyzeGenres({
+      songTags: tags(['rock', 100], ['alternative christian southern rock', 100]),
+      albumTags: tags(['indie rock', 100], ['alternative christian southern rock', 50]),
+      artistTags: tags(['southern rock', 100], ['christian rock', 100]),
+    });
+    expect(band.buckets).toEqual(expect.arrayContaining(['rock', 'worship']));
+  });
+
   it("trusts the song's own tags over the artist's", () => {
     const r = analyzeGenres({ songTags: tags(['country', 100]), artistTags: POST_MALONE, audio: audio({ speechiness: 0.03 }) });
     expect(r.buckets).toEqual(['country']);
