@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { db, schema } from '@/db';
 import vercelConfig from '../../vercel.json';
 import { DOCS_URL, spotifyCredentials } from './config';
+import { lastfmRejectedAt } from './genres';
 
 /** Invite links work once and expire after this many days. */
 export const INVITE_DAYS = 7;
@@ -212,6 +213,8 @@ export interface InstanceInfo {
   deployment: string | null;
   onVercel: boolean;
   lastfm: boolean;
+  /** When Last.fm last rejected LASTFM_API_KEY (genres then come from MusicBrainz). */
+  lastfmRejectedAt: Date | null;
 }
 
 export async function instanceInfo(): Promise<InstanceInfo> {
@@ -230,7 +233,8 @@ export async function instanceInfo(): Promise<InstanceInfo> {
     lastCronAt: last && !Number.isNaN(last.getTime()) ? last : null,
     deployment: process.env.VERCEL_URL ?? null,
     onVercel: Boolean(process.env.VERCEL),
-    lastfm: Boolean(process.env.LASTFM_API_KEY),
+    lastfm: Boolean(process.env.LASTFM_API_KEY?.trim()),
+    lastfmRejectedAt: await lastfmRejectedAt(),
   };
 }
 

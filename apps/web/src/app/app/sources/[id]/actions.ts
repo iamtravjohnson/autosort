@@ -10,7 +10,7 @@ import { requireUser } from '@/lib/session';
 import { spotifyFor } from '@/lib/spotify';
 import { friendlyError, type ActionState } from '@/lib/stats';
 import { saveAutopilotPicks } from '@/lib/autopilot';
-import { analyzeSource, fromSnapshot, syncUser } from '@/lib/sync';
+import { analyzeSource, fromSnapshot, syncUser, WAITING_WINDOW_MS } from '@/lib/sync';
 
 const idSchema = z.object({ sourceId: z.uuid() });
 
@@ -23,7 +23,7 @@ export async function refreshAnalysis(_prev: ActionState | null, form: FormData)
   if (!source) return { message: "We couldn't find that source." };
   let songs: number;
   try {
-    songs = (await analyzeSource(await spotifyFor(user.id), source)).length;
+    songs = (await analyzeSource(await spotifyFor(user.id), source, { deadline: Date.now() + WAITING_WINDOW_MS })).length;
   } catch (err) {
     return friendlyError(err);
   }

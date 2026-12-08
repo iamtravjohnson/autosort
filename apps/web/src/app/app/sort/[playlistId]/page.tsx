@@ -1,4 +1,4 @@
-import { enrichTracks, LastfmClient, type PlaylistSummary, type TrackFacts } from '@autosort/core';
+import { enrichTracks, type PlaylistSummary, type TrackFacts } from '@autosort/core';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -11,6 +11,7 @@ import type { SortRow } from '@/components/sort/types';
 import { buttonClass } from '@/components/ui';
 import { dbCache } from '@/lib/cache';
 import { duration } from '@/lib/format';
+import { lastfmClient } from '@/lib/genres';
 import { userSmartPlaylists } from '@/lib/queries';
 import { playlistIdSchema, spotifyErrorResult, spotifyPlaylistUrl, type ActionError } from '@/lib/rules-ui';
 import { requireUser } from '@/lib/session';
@@ -22,7 +23,7 @@ export const metadata: Metadata = { title: 'Sort a playlist' };
  * Lookup budget for this page. Sorting only needs audio data (BPM, key, energy), so genre, year
  * and tag lookups use what's already cached instead of making the page wait on slow services.
  */
-const SORT_BUDGET = { artists: 0, audio: 4000, years: 0, tags: 0 };
+const SORT_BUDGET = { artists: 0, audio: 4000, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
 
 const HEADER_BG = 'linear-gradient(180deg, #2C5A4C 0%, #1B3029 55%, #141416 100%)';
 
@@ -39,8 +40,7 @@ async function load(userId: string, spotifyId: string, playlistId: string): Prom
     if (!summary) return { kind: 'missing' };
     if (summary.ownerId !== spotifyId && !summary.collaborative) return { kind: 'not-yours', name: summary.name };
     const refs = await client.playlistTracks(playlistId);
-    const lastfm = process.env.LASTFM_API_KEY ? new LastfmClient({ apiKey: process.env.LASTFM_API_KEY }) : null;
-    const { tracks } = await enrichTracks(refs, { spotify: client, cache: dbCache, lastfm, budget: SORT_BUDGET });
+    const { tracks } = await enrichTracks(refs, { spotify: client, cache: dbCache, lastfm: lastfmClient(), budget: SORT_BUDGET });
     const hidden = summary.itemCount !== null ? Math.max(0, summary.itemCount - refs.length) : 0;
     return { kind: 'ok', summary, facts: tracks, hidden };
   } catch (err) {

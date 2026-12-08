@@ -13,8 +13,8 @@ How it all works: [autosort.app/docs/how-it-works](https://autosort.app/docs/how
 
 ## Deploy
 
-1. Create a Spotify developer app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) (Web API only). You need Spotify Premium. Also get a free Last.fm API key at [last.fm/api/account/create](https://www.last.fm/api/account/create): AutoSort uses Last.fm tags to tell genres apart, since Spotify no longer shares them.
-2. Click **Deploy to Vercel** on [autosort.app/start](https://autosort.app/start). Paste your Client ID, Client Secret and Last.fm key. Vercel creates the database for you: on the Neon screen, keep the Washington, D.C. region, turn **Auth** off, leave **Realtime** off, pick the **Free** plan, and leave any variable prefix blank.
+1. Create a Spotify developer app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) (Web API only). You need Spotify Premium. Genres come from MusicBrainz tags (free, no key), since Spotify no longer shares them.
+2. Click **Deploy to Vercel** on [autosort.app/start](https://autosort.app/start). Paste your Client ID and Client Secret. Vercel creates the database for you: on the Neon screen, keep the Washington, D.C. region, turn **Auth** off, leave **Realtime** off, pick the **Free** plan, and leave any variable prefix blank.
 3. In your Spotify app, add the Redirect URI shown on your AutoSort's setup page: `https://<your-app>.vercel.app/api/auth/callback/spotify`.
 4. Open your AutoSort and connect Spotify. The first person to connect is the owner and can invite up to 4 more.
 
@@ -33,7 +33,7 @@ After that: **Settings → Update now**, or in your repository **Actions → Upd
 | `DATABASE_URL` | Auto | Set by Vercel's Neon integration |
 | `AUTH_SECRET` | No | Generated and stored in the database if unset |
 | `CRON_SECRET` | No | Protects the daily sync endpoint |
-| `LASTFM_API_KEY` | Yes | Free key from [last.fm/api](https://www.last.fm/api/account/create). Genre playlists (Country, Rap, Worship…) need it: Spotify no longer shares artist genres |
+| `LASTFM_API_KEY` | No | A [Last.fm API key](https://www.last.fm/api/account/create) for richer tags (moods, themes) instead of MusicBrainz's. Since December 1, 2026, Last.fm keys need a Last.fm Pro subscription; if Last.fm rejects the key, AutoSort uses MusicBrainz and Settings says so |
 | `OPENROUTER_API_KEY` | No | Photo covers, when you pick Photo in Settings → Playlist covers (only the playlist's name and rule are sent). By default Spotify makes covers from each playlist's albums |
 | `OPENROUTER_IMAGE_MODEL` | No | Image model, default `google/gemini-3-pro-image` |
 | `APP_URL` | No | Public address, including any `BASE_PATH`, if it can't be detected |

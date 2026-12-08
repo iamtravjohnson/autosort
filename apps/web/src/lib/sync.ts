@@ -2,7 +2,6 @@ import 'server-only';
 import {
   applyChange,
   enrichTracks,
-  LastfmClient,
   matchesRule,
   planSmartPlaylist,
   restorePlaylist,
@@ -19,6 +18,7 @@ import type { RunPlaylistResult, SmartPlaylist, Source, TrackSnapshot } from '@/
 import { dbCache, pruneCache } from './cache';
 import { saveAutopilotPicks } from './autopilot';
 import { COVER_CONCURRENCY, isMosaic, playlistImage, uploadCover } from './covers';
+import { lastfmClient, noteTagSource } from './genres';
 import { spotifyFor } from './spotify';
 
 /** Suffix on playlists AutoSort creates in Spotify (the app shows the plain name). */
@@ -28,8 +28,18 @@ const RUN_RETENTION_DAYS = 30;
 /**
  * Per-run lookup budgets sized to finish inside a 300-second function. Big libraries fill in over a
  * few runs. Spotify artist genres are off: Spotify no longer returns them to developer-mode apps.
+ * Last.fm allows about 5 requests a second; MusicBrainz (genres without a Last.fm key, and original
+ * years) about one, so its budgets are smaller. A song's year and its MusicBrainz song tags come
+ * from the same request, so their budgets match.
  */
-const BUDGET = { artists: 0, audio: 4000, years: 60, tags: 150, albumTags: 100, artistTags: 120 };
+const BUDGET = {
+  lastfm: { artists: 0, audio: 4000, years: 60, tags: 150, albumTags: 100, artistTags: 120 },
+  musicbrainz: { artists: 0, audio: 4000, years: 40, tags: 40, albumTags: 30, artistTags: 60 },
+};
+/** Lookups stop starting this long into a run, leaving time to write playlists before the 300 s limit. */
+const LOOKUP_WINDOW_MS = 170_000;
+/** Shorter window when someone is waiting on the result (Sync now, creating or editing a playlist). */
+export const WAITING_WINDOW_MS = 60_000;
 
 /* ---------- Snapshots: compact facts kept from the last analysis ---------- */
 
@@ -115,12 +125,17 @@ async function readSourceTracks(client: SpotifyClient, source: Source): Promise<
 }
 
 /**
- * Budgets for one round of an analysis someone is watching. The three services run side by side,
- * so a round takes about as long as its Last.fm lookups (Last.fm asks for ≤5 requests a second).
- * The page runs rounds until every song's genre lookups are done.
+ * Budgets for one round of an analysis someone is watching. The services run side by side, so a
+ * round takes about as long as its genre lookups. The page runs rounds until every song's genre
+ * lookups are done (up to five; the nightly sync finishes the rest).
  */
-const INTERACTIVE_BUDGET = { artists: 0, audio: 4000, years: 60, tags: 220, albumTags: 150, artistTags: 150 };
+const INTERACTIVE_BUDGET = {
+  lastfm: { artists: 0, audio: 4000, years: 60, tags: 220, albumTags: 150, artistTags: 150 },
+  musicbrainz: { artists: 0, audio: 4000, years: 50, tags: 50, albumTags: 40, artistTags: 80 },
+};
 const NO_LOOKUPS = { artists: 0, audio: 0, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
+/** A watched round stops starting lookups after this, well inside the route's 300 s limit. */
+const ROUND_WINDOW_MS = 200_000;
 
 /** Progress events streamed to the page while a source is analyzed. */
 export type AnalyzeEvent =
@@ -132,27 +147,38 @@ export type AnalyzeEvent =
 export async function analyzeSource(
   client: SpotifyClient,
   source: Source,
-  opts: { interactive?: boolean; onEvent?: (e: AnalyzeEvent) => void } = {},
+  opts: { interactive?: boolean; onEvent?: (e: AnalyzeEvent) => void; deadline?: number } = {},
 ): Promise<TrackFacts[]> {
   const refs = await readSourceTracks(client, source);
   opts.onEvent?.({ type: 'read', total: refs.length });
-  const lastfm = process.env.LASTFM_API_KEY ? new LastfmClient({ apiKey: process.env.LASTFM_API_KEY }) : null;
+  const lastfm = lastfmClient();
+  const provider = lastfm ? 'lastfm' : 'musicbrainz';
   const base = { spotify: client, cache: dbCache, lastfm };
   const onProgress = (e: { step: EnrichStep; done: number; total: number }) => opts.onEvent?.({ type: 'step', ...e });
 
   let result;
   if (opts.interactive) {
-    const B = INTERACTIVE_BUDGET;
-    // ReccoBeats, MusicBrainz and Last.fm are separate services: look them up side by side,
-    // then classify everything from the cache.
-    await Promise.all([
+    const B = INTERACTIVE_BUDGET[provider];
+    const deadline = opts.deadline ?? Date.now() + ROUND_WINDOW_MS;
+    const tags = { tags: B.tags, albumTags: B.albumTags, artistTags: B.artistTags };
+    // ReccoBeats, MusicBrainz and Last.fm are separate services: look them up side by side, then
+    // classify everything from the cache. Without Last.fm, years and genres both come from
+    // MusicBrainz, one request at a time, so they share one pass.
+    const passes = await Promise.all([
       enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, audio: B.audio }, onProgress }),
-      enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, years: B.years }, onProgress }),
-      lastfm ? enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, tags: B.tags, albumTags: B.albumTags, artistTags: B.artistTags }, onProgress }) : null,
+      lastfm
+        ? enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, years: B.years }, deadline, onProgress })
+        : enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, years: B.years, ...tags }, deadline, onProgress }),
+      lastfm ? enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, ...tags }, deadline, onProgress }) : null,
     ]);
+    const tagPass = passes[2] ?? passes[1];
     result = await enrichTracks(refs, { ...base, budget: NO_LOOKUPS });
+    // The final pass only reads the cache; keep what's still pending from the lookup passes.
+    result.pending = { ...result.pending, years: passes[1].pending.years, tags: tagPass.pending.tags, albumTags: tagPass.pending.albumTags, artistTags: tagPass.pending.artistTags };
+    await noteTagSource(tagPass);
   } else {
-    result = await enrichTracks(refs, { ...base, budget: BUDGET, onProgress });
+    result = await enrichTracks(refs, { ...base, budget: BUDGET[provider], deadline: opts.deadline ?? Date.now() + LOOKUP_WINDOW_MS, onProgress });
+    await noteTagSource(result);
   }
 
   await db()
@@ -203,6 +229,8 @@ export interface SyncOptions {
   kind: 'daily' | 'manual' | 'create' | 'edit';
   /** Limit to these smart playlists (default: every un-paused one). */
   smartPlaylistIds?: string[];
+  /** Stop starting data lookups at this time (epoch ms). Default: 170 s into a daily run, 60 s otherwise. */
+  lookupDeadline?: number;
 }
 
 /**
@@ -228,8 +256,9 @@ export async function syncUser(userId: string, opts: SyncOptions): Promise<strin
       const neededSourceIds = new Set(opts.smartPlaylistIds ? playlists.flatMap((p) => p.sourceIds) : userSources.map((s) => s.id));
 
       const factsBySource = new Map<string, TrackFacts[]>();
+      const deadline = opts.lookupDeadline ?? Date.now() + (opts.kind === 'daily' ? LOOKUP_WINDOW_MS : WAITING_WINDOW_MS);
       for (const source of userSources.filter((s) => neededSourceIds.has(s.id))) {
-        factsBySource.set(source.id, await analyzeSource(client, source));
+        factsBySource.set(source.id, await analyzeSource(client, source, { deadline }));
       }
 
       // Autopilot: on a full run, create any new playlists AutoSort now recommends (e.g. the
@@ -398,9 +427,11 @@ export async function syncEveryone(): Promise<{ users: number; errors: number }>
     .innerJoin(schema.spotifyAccounts, eq(schema.spotifyAccounts.userId, schema.users.id))
     .where(eq(schema.spotifyAccounts.status, 'connected'));
   let errors = 0;
+  // Everyone shares one function run, so they share one window for data lookups too.
+  const lookupDeadline = Date.now() + LOOKUP_WINDOW_MS;
   for (const p of people) {
     try {
-      await syncUser(p.id, { kind: 'daily' });
+      await syncUser(p.id, { kind: 'daily', lookupDeadline });
     } catch {
       errors++;
     }

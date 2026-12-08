@@ -76,11 +76,11 @@ export async function setupStatus(): Promise<SetupStatus> {
     },
     {
       key: 'lastfm',
-      label: 'Last.fm key (genres, moods and themes)',
-      state: process.env.LASTFM_API_KEY ? 'done' : 'missing',
-      detail: process.env.LASTFM_API_KEY
-        ? 'Found LASTFM_API_KEY'
-        : 'Add a free key from last.fm/api as LASTFM_API_KEY. Without it, genre playlists like Country, Rap and Worship stay empty: Spotify no longer shares artist genres',
+      label: 'Last.fm key (optional)',
+      state: process.env.LASTFM_API_KEY?.trim() ? 'done' : 'optional',
+      detail: process.env.LASTFM_API_KEY?.trim()
+        ? 'Found LASTFM_API_KEY: genres come from Last.fm. If Last.fm rejects the key (keys need Last.fm Pro since December 2026), AutoSort uses MusicBrainz instead.'
+        : 'Not needed: genres come from MusicBrainz, free and without a key. A Last.fm key adds mood and theme tags, but Last.fm API keys need a Last.fm Pro subscription since December 2026.',
     },
     {
       key: 'covers',

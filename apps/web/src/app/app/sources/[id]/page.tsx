@@ -141,7 +141,7 @@ export default async function SourcePage({ params }: Props) {
               <Meter label="Tempo & key found" value={stats.withAudio} total={stats.songs} />
               <Meter label="Original release year checked" value={Math.max(0, stats.songs - (source.pending?.years ?? 0))} total={stats.songs} />
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-text-3 sm:text-[13px]">
-                <span>Data: ReccoBeats (tempo, key) · MusicBrainz (original years) · Last.fm (genres)</span>
+                <span>Data: ReccoBeats (tempo, key) · MusicBrainz (original years, genres){process.env.LASTFM_API_KEY?.trim() ? ' · Last.fm (genres)' : ''}</span>
                 {unmatched && feeding.length > 0 ? (
                   <Link href={`/app/sources/${source.id}/unmatched`} className="font-bold">
                     {unmatched.toLocaleString('en-US')} unmatched · review
