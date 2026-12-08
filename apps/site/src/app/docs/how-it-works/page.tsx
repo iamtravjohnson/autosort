@@ -36,7 +36,7 @@ const RULE_FIELDS: Array<[string, string, string]> = [
 const ACCURACY: Array<[string, string, string]> = [
   ['Country', '100%', '1 of 109'],
   ['Pop', '90%', '0 of 238'],
-  ['Rock', '90%', '21 of 172'],
+  ['Rock', '90%', '12 of 163'],
   ['Rap', '89%', '5 of 84'],
   ['Worship', '80%', '2 of 41'],
   ['Latin', '79%', '0 of 46'],
@@ -133,8 +133,8 @@ export default function HowItWorksPage() {
         </P>
         <DocsTable head={['Playlist', 'Chart songs it caught', 'Wrong placements']} minWidth={480} rows={ACCURACY.map((r) => [...r])} />
         <P className="leading-[1.65]">
-          Most of Rock&apos;s wrong placements are worship, country and Latin songs that MusicBrainz also tags as a kind of rock (Christian
-          rock, country rock, Latin rock).
+          Tags like “country rock”, “Latin rock” and “Christian rock” count for the scene, not Rock. Most of Rock&apos;s remaining wrong
+          placements are songs by artists who also play rock, like Maná and Brantley Gilbert.
         </P>
       </DocsSection>
 

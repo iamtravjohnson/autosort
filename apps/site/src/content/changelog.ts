@@ -22,12 +22,36 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 'app-v0-5-2',
+    product: 'App',
+    version: 'v0.5.2',
+    date: '2026-12-08',
+    title: 'Fewer songs in Rock that aren’t rock',
+    latest: true,
+    items: [
+      { kind: 'Improved', text: 'Contemporary Christian songs that MusicBrainz tags as rock stay in Worship instead of also landing in Rock, and “country rock” and “Latin rock” tags count for Country and Latin. On 602 Billboard chart number ones, wrong Rock placements fell from 21 to 12 with no rock songs lost.' },
+    ],
+    notesUrl: `${site.github}/tree/main/apps/web`,
+  },
+  {
+    id: 'engine-v0-4-2',
+    product: 'Engine',
+    version: 'v0.4.2',
+    date: '2026-12-08',
+    title: 'Rock rules tuned for MusicBrainz tags',
+    items: [
+      { kind: 'Improved', text: 'Tags that pair rock with a scene (“country rock”, “latin rock”, “rock en español”) count for the scene only. Catch-all tags listing three or more genres are ignored. For a worship song, Rock counts only when it scores at least as high as Worship (GENRE_TUNING.worshipRockShare).' },
+      { kind: 'Improved', text: 'With MusicBrainz tags, wrong Rock placements on the Billboard eval fell from 21 of 172 to 12 of 163; Rock still catches 90%. Last.fm results are unchanged.' },
+    ],
+    notesUrl: `${site.github}/tree/main/packages/core`,
+    npmUrl: `${site.npm}/v/0.4.2`,
+  },
+  {
     id: 'app-v0-5-1',
     product: 'App',
     version: 'v0.5.1',
     date: '2026-12-08',
     title: 'Genre lookups ride out a busy MusicBrainz',
-    latest: true,
     items: [
       { kind: 'Fixed', text: 'When MusicBrainz is busy and a lookup still fails after retries, AutoSort skips just those few songs and keeps going, instead of stopping that kind of lookup until the next sync. The skipped songs are tried again next time.' },
     ],
