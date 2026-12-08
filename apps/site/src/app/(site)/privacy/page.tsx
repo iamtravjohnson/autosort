@@ -68,8 +68,8 @@ const sections: LegalSection[] = [
           and album release dates.
         </li>
         <li>
-          <strong>Lookups:</strong> BPM, key and energy come from ReccoBeats, original release years and genre tags from MusicBrainz, and
-          optional tags from Last.fm. These lookups send song identifiers (track IDs, ISRCs, artist, album and song names), not your account
+          <strong>Lookups:</strong> BPM, key and energy come from ReccoBeats, lyrics from LRCLIB (counted to find love songs, then dropped),
+          original release years and genre tags from MusicBrainz, and optional tags from Last.fm. These lookups send song identifiers (track IDs, ISRCs, artist, album and song names), not your account
           details.
         </li>
         <li>

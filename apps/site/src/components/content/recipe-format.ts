@@ -150,7 +150,7 @@ const MOOD_EXPLAIN: Record<string, string> = {
 };
 
 const THEME_EXPLAIN: Record<string, string> = {
-  love: 'tags like love, romantic or wedding, or a title with love, lover or loving',
+  love: 'lyrics mostly about love, a title with love, lover or loving, or tags like love songs, romantic or wedding',
   breakup: 'tags like breakup or heartbreak',
   worship: 'tags like worship, praise, Christian, gospel or CCM, or a worship genre',
   christmas: 'tags like Christmas or holiday, or a title like Jingle, Santa or Mistletoe',
@@ -194,7 +194,7 @@ export function conditionExplain(c: Condition): string {
     }
     case 'theme': {
       const parts: string[] = [];
-      if (c.in?.length) parts.push(`Matches ${join(c.in.map((t) => THEME_EXPLAIN[t] ?? t))}. Theme tags mostly come from Last.fm, with a key; titles count without one.`);
+      if (c.in?.length) parts.push(`Matches ${join(c.in.map((t) => THEME_EXPLAIN[t] ?? t))}. Theme tags mostly come from Last.fm, with a key; titles${c.in.includes('love') ? ' and lyrics (from LRCLIB)' : ''} count without one.`);
       if (c.notIn?.length) parts.push(`Leaves out ${join(c.notIn.map((t) => THEME_EXPLAIN[t] ?? t))}.`);
       return parts.join(' ');
     }

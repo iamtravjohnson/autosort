@@ -216,7 +216,7 @@ export const guides: Guide[] = [
       },
       {
         q: 'Does AutoSort use AI to sort my music?',
-        a: "No. Spotify's developer policy doesn't allow feeding Spotify data to AI models. AutoSort uses rules you can read and edit, with audio data from ReccoBeats, release years and genre tags from MusicBrainz, and optional tags from Last.fm.",
+        a: "No. Spotify's developer policy doesn't allow feeding Spotify data to AI models. AutoSort uses rules you can read and edit, with audio data from ReccoBeats, lyrics from LRCLIB (counted with a word list to find love songs), release years and genre tags from MusicBrainz, and optional tags from Last.fm.",
       },
       {
         q: 'Do I need Spotify Premium?',

@@ -92,6 +92,7 @@ The [quick start](https://autosort.app/docs/quick-start) walks through each step
 |---|---|
 | Your playlists, songs, explicit flag, release date | Spotify Web API (your account) |
 | BPM, key, energy, mood (valence), danceability, speechiness (tells rapping apart) | [ReccoBeats](https://reccobeats.com) (free, no key) |
+| Love Songs: lyrics, counted for lines about love (only the counts are kept) | [LRCLIB](https://lrclib.net) (free, no key) |
 | Original release year (fixes "Greatest Hits" dates) | [MusicBrainz](https://musicbrainz.org) (free, no key) |
 | Genre tags (country, rap, worship…) for each song, album and artist | [MusicBrainz](https://musicbrainz.org) (free, no key) |
 | Optional: richer crowd tags, including moods and themes (sad, love songs) | [Last.fm](https://www.last.fm/api) (API keys need Last.fm Pro since December 1, 2026) |

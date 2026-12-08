@@ -22,12 +22,38 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 'app-v0-6-0',
+    product: 'App',
+    version: 'v0.6.0',
+    date: '2026-12-08',
+    title: 'Love Songs reads lyrics, no Last.fm key needed',
+    latest: true,
+    items: [
+      { kind: 'Improved', text: 'Love Songs now looks at each song’s lyrics: AutoSort fetches them from LRCLIB (free, no key), counts the lines about love and keeps only the counts. On 602 Billboard chart number ones it finds 49 love songs instead of 19, without a Last.fm key, including Spanish-language ballads.' },
+      { kind: 'Improved', text: 'Songs whose lyrics are about leaving stay out of Love Songs, even with “love” in the title, and Last.fm tags like “love at first listen” no longer count.' },
+      { kind: 'New', text: 'Analyzing a playlist shows a lyrics step, and a source’s data line lists LRCLIB.' },
+    ],
+    notesUrl: `${site.github}/tree/main/apps/web`,
+  },
+  {
+    id: 'engine-v0-5-0',
+    product: 'Engine',
+    version: 'v0.5.0',
+    date: '2026-12-08',
+    title: 'Lyrics for Love Songs',
+    items: [
+      { kind: 'New', text: '`LrclibClient` and a `lyrics` step in `enrichTracks` (budget 300 a run by default; pass `lrclib: null` to skip). Only `LyricStats` counts (lines about love, a breakup, faith) are cached, never lyrics. `countLyrics`, `lyricsSayLove`, `lyricsSayBreakup` and `LYRIC_TUNING` are exported.' },
+      { kind: 'Improved', text: 'The love theme uses lyrics: several lines about love, few about leaving, and not a worship song. Lyrics alone don’t count for rock, metal or rap unless the song is also country, pop, R&B, Latin or folk. Breakup lyrics override a “love” title, and love-song tags must match the whole tag.' },
+    ],
+    notesUrl: `${site.github}/tree/main/packages/core`,
+    npmUrl: `${site.npm}/v/0.5.0`,
+  },
+  {
     id: 'app-v0-5-2',
     product: 'App',
     version: 'v0.5.2',
     date: '2026-12-08',
     title: 'Fewer songs in Rock that aren’t rock',
-    latest: true,
     items: [
       { kind: 'Improved', text: 'Contemporary Christian songs that MusicBrainz tags as rock stay in Worship instead of also landing in Rock, and “country rock” and “Latin rock” tags count for Country and Latin. On 602 Billboard chart number ones, wrong Rock placements fell from 21 to 12 with no rock songs lost.' },
     ],

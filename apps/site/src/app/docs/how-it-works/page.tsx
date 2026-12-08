@@ -28,7 +28,7 @@ const RULE_FIELDS: Array<[string, string, string]> = [
   ['Energy', 'between 70% and 100%', 'ReccoBeats audio'],
   ['BPM', 'between 120 and 150', 'ReccoBeats audio (tempo)'],
   ['Camelot key', 'is any of 8A, 9A', 'ReccoBeats audio (key and mode)'],
-  ['Theme', 'is Love Songs', 'Tags for the song and album (mostly from Last.fm), plus words in the title (e.g. Christmas)'],
+  ['Theme', 'is Love Songs', 'For Love Songs, how much of the lyrics is about love (from LRCLIB). Otherwise tags for the song and album (mostly from Last.fm), plus words in the title (e.g. Christmas)'],
   ['Artist', 'is Chris Stapleton', 'Spotify'],
   ['Added to source', 'after Jan 1, 2025', 'When you added it to the source playlist'],
 ];
@@ -171,6 +171,10 @@ export default function HowItWorksPage() {
           <li>
             <strong>ReccoBeats</strong> (free, no key): BPM, key and mode, energy, valence, danceability, acousticness and speechiness. Spotify
             closed its own audio-features endpoint to new apps in November 2024.
+          </li>
+          <li>
+            <strong>LRCLIB</strong> (free, no key): song lyrics, counted for lines about love so Love Songs works without crowd tags. Only the
+            counts are kept, never the lyrics.
           </li>
           <li>
             <strong>MusicBrainz</strong>: the original release year, matched by ISRC, so a song on a “Greatest Hits” album still counts in its

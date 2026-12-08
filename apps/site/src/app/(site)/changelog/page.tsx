@@ -35,8 +35,8 @@ export default function ChangelogPage() {
       </div>
 
       <QuickAnswer>
-        AutoSort&apos;s latest releases are the self-hosted app v0.5.2 and engine v0.4.2 (@autosort/core on npm), published December 8,
-        2026. Genres now come from MusicBrainz, free and without a key, since Last.fm API keys need a paid Pro plan. Recent versions added Autopilot, which creates recommended playlists for you, asking for a playlist in your own words, album
+        AutoSort&apos;s latest releases are the self-hosted app v0.6.0 and engine v0.5.0 (@autosort/core on npm), published December 8,
+        2026. Genres now come from MusicBrainz and Love Songs from song lyrics (LRCLIB), both free and without a key, since Last.fm API keys need a paid Pro plan. Recent versions added Autopilot, which creates recommended playlists for you, asking for a playlist in your own words, album
         mosaic covers and a genre analyzer measured on Billboard charts. The app first shipped as v0.1.0, an early release with one-click
         Deploy to Vercel.
       </QuickAnswer>

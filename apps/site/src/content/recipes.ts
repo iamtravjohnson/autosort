@@ -155,9 +155,9 @@ export const recipes: SiteRecipe[] = [
     name: 'Love Songs',
     category: 'Mood',
     cover: ['#F472B6', '#831843'],
-    description: 'Warm and romantic, from tags and titles.',
+    description: 'Warm and romantic, from lyrics, titles and tags.',
     quickAnswer:
-      'This recipe builds a Spotify playlist of the love songs in your source playlist. A song counts if its title says love, or (with a Last.fm key) its tags say love, romantic or wedding. Import it, pick your source, and new love songs land here on each daily sync, newest first.',
+      'This recipe builds a Spotify playlist of the love songs in your source playlist. A song counts if its lyrics are mostly about love, its title says love, or (with a Last.fm key) its tags say love songs, romantic or wedding. Songs whose lyrics are about leaving stay out, even with love in the title. Import it, pick your source, and new love songs land here on each daily sync, newest first.',
     whoFor: [
       'Date nights, anniversaries and dinner at home.',
       'Wedding and slow-dance ideas pulled from songs you already love.',
