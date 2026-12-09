@@ -39,6 +39,26 @@ const BUDGET = {
 };
 /** Lookups stop starting this long into a run, leaving time to write playlists before the 300 s limit. */
 const LOOKUP_WINDOW_MS = 170_000;
+/**
+ * Lookups already running at the deadline get this long to finish: a busy MusicBrainz retries one
+ * request for up to ~25 s. After that the run stops waiting for them, saves what's cached and goes
+ * on, so it always ends inside the 300 s limit with its progress saved.
+ */
+const LOOKUP_GRACE_MS = 30_000;
+
+/** Wait for `work` until `by` (epoch ms). Null if it's still running then: it carries on, but its result and errors are dropped. */
+async function settleBy<T>(work: Promise<T>, by: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), Math.max(0, by - Date.now()));
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+    work.catch(() => undefined);
+  }
+}
 /** Shorter window when someone is waiting on the result (Sync now, creating or editing a playlist). */
 export const WAITING_WINDOW_MS = 60_000;
 
@@ -135,8 +155,11 @@ const INTERACTIVE_BUDGET = {
   musicbrainz: { artists: 0, audio: 4000, lyrics: 500, years: 50, tags: 50, albumTags: 40, artistTags: 80 },
 };
 const NO_LOOKUPS = { artists: 0, audio: 0, lyrics: 0, years: 0, tags: 0, albumTags: 0, artistTags: 0 };
-/** A watched round stops starting lookups after this, well inside the route's 300 s limit. */
-const ROUND_WINDOW_MS = 200_000;
+/**
+ * A watched round stops starting lookups this long after it starts. Reading the songs from Spotify
+ * counts (a 5,000-song library takes a while), so the round still saves well inside 300 s.
+ */
+const ROUND_WINDOW_MS = 180_000;
 
 /** Progress events streamed to the page while a source is analyzed. */
 export type AnalyzeEvent =
@@ -150,36 +173,48 @@ export async function analyzeSource(
   source: Source,
   opts: { interactive?: boolean; onEvent?: (e: AnalyzeEvent) => void; deadline?: number } = {},
 ): Promise<TrackFacts[]> {
+  const startedAt = Date.now();
   const refs = await readSourceTracks(client, source);
   opts.onEvent?.({ type: 'read', total: refs.length });
   const lastfm = lastfmClient();
   const provider = lastfm ? 'lastfm' : 'musicbrainz';
   const base = { spotify: client, cache: dbCache, lastfm };
-  const onProgress = (e: { step: EnrichStep; done: number; total: number }) => opts.onEvent?.({ type: 'step', ...e });
+  // Once the run stops waiting for lookups, any that are still finishing don't report progress.
+  let reporting = true;
+  const onProgress = (e: { step: EnrichStep; done: number; total: number }) => {
+    if (reporting) opts.onEvent?.({ type: 'step', ...e });
+  };
 
   let result;
   if (opts.interactive) {
     const B = INTERACTIVE_BUDGET[provider];
-    const deadline = opts.deadline ?? Date.now() + ROUND_WINDOW_MS;
+    const deadline = opts.deadline ?? startedAt + ROUND_WINDOW_MS;
     const tags = { tags: B.tags, albumTags: B.albumTags, artistTags: B.artistTags };
     // ReccoBeats, LRCLIB, MusicBrainz and Last.fm are separate services: look them up side by side,
     // then classify everything from the cache. Without Last.fm, years and genres both come from
     // MusicBrainz, one request at a time, so they share one pass. Lyrics follow audio in the first pass.
-    const passes = await Promise.all([
+    const passes = await settleBy(Promise.all([
       enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, audio: B.audio, lyrics: B.lyrics }, deadline, onProgress }),
       lastfm
         ? enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, years: B.years }, deadline, onProgress })
         : enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, years: B.years, ...tags }, deadline, onProgress }),
       lastfm ? enrichTracks(refs, { ...base, budget: { ...NO_LOOKUPS, ...tags }, deadline, onProgress }) : null,
-    ]);
-    const tagPass = passes[2] ?? passes[1];
+    ]), deadline + LOOKUP_GRACE_MS);
+    reporting = false;
     result = await enrichTracks(refs, { ...base, budget: NO_LOOKUPS });
-    // The final pass only reads the cache; keep what's still pending from the lookup passes.
-    result.pending = { ...result.pending, lyrics: passes[0].pending.lyrics, years: passes[1].pending.years, tags: tagPass.pending.tags, albumTags: tagPass.pending.albumTags, artistTags: tagPass.pending.artistTags };
-    await noteTagSource(tagPass);
+    if (passes) {
+      // The final pass only reads the cache; keep what's still pending from the lookup passes.
+      // (If they ran over, its own count of what isn't cached yet stands.)
+      const tagPass = passes[2] ?? passes[1];
+      result.pending = { ...result.pending, lyrics: passes[0].pending.lyrics, years: passes[1].pending.years, tags: tagPass.pending.tags, albumTags: tagPass.pending.albumTags, artistTags: tagPass.pending.artistTags };
+      await noteTagSource(tagPass);
+    }
   } else {
-    result = await enrichTracks(refs, { ...base, budget: BUDGET[provider], deadline: opts.deadline ?? Date.now() + LOOKUP_WINDOW_MS, onProgress });
-    await noteTagSource(result);
+    const deadline = opts.deadline ?? startedAt + LOOKUP_WINDOW_MS;
+    const looked = await settleBy(enrichTracks(refs, { ...base, budget: BUDGET[provider], deadline, onProgress }), deadline + LOOKUP_GRACE_MS);
+    reporting = false;
+    result = looked ?? (await enrichTracks(refs, { ...base, budget: NO_LOOKUPS }));
+    if (looked) await noteTagSource(looked);
   }
 
   await db()

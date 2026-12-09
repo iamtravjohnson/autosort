@@ -21,7 +21,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const send = (e: AnalyzeEvent | { type: 'error'; message: string; reconnect?: boolean }) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+      let open = true;
+      const send = (e: AnalyzeEvent | { type: 'error'; message: string; reconnect?: boolean }) => {
+        if (open) controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+      };
       try {
         // Pages render per request, so the page just refreshes when it's done.
         await analyzeSource(await spotifyFor(user.id), source, { interactive: true, onEvent: send });
@@ -30,6 +33,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         const e = friendlyError(err);
         send({ type: 'error', message: e.message ?? 'Something went wrong. Try again.', ...(e.reconnect ? { reconnect: true } : {}) });
       }
+      open = false;
       controller.close();
     },
   });
