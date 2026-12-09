@@ -269,14 +269,34 @@ describe('enrichTracks', () => {
     expect(big.pending.artistTags).toBe(5);
   });
 
+  it('looks up the artists with the most songs first, then songs and albums, and years last', async () => {
+    const calls: string[] = [];
+    const musicbrainz = {
+      trackTopTags: vi.fn(async (artist: string, track: string) => (calls.push(`song ${track}`), [])),
+      albumTopTags: vi.fn(async (artist: string) => (calls.push(`album ${artist}`), [])),
+      artistTopTags: vi.fn(async (artist: string) => (calls.push(`artist ${artist}`), [{ name: 'country', count: 100 }])),
+      originalYear: vi.fn(async (isrc: string) => (calls.push(`year ${isrc}`), 1999)),
+    };
+    const tracks = [
+      ref({ name: 'A1', artist: 'One Hit', isrc: 'I1' }),
+      ref({ name: 'B1', artist: 'Big Star', isrc: 'I2' }),
+      ref({ name: 'B2', artist: 'Big Star', isrc: 'I3' }),
+    ];
+    const result = await enrichTracks(tracks, { lrclib: null, reccobeats: null, musicbrainz, budget: { artistTags: 1, tags: 1, albumTags: 1, years: 1 } });
+    expect(calls).toEqual(['artist Big Star', 'song A1', 'album One Hit', 'year I1']);
+    // One artist lookup already gives both of Big Star's songs a genre.
+    expect(result.tracks.filter((t) => t.genreBuckets.includes('country')).map((t) => t.name)).toEqual(['B1', 'B2']);
+  });
+
   it('switches to MusicBrainz when Last.fm rejects the key', async () => {
     const rejected = new LastfmKeyError('Last.fm rejected the API key', 403);
-    const lastfm = { trackTopTags: vi.fn(async () => Promise.reject(rejected)), albumTopTags: vi.fn(async () => []), artistTopTags: vi.fn(async () => []) };
+    // Artists are looked up first, so that's where Last.fm first rejects the key.
+    const lastfm = { trackTopTags: vi.fn(async () => []), albumTopTags: vi.fn(async () => []), artistTopTags: vi.fn(async () => Promise.reject(rejected)) };
     const musicbrainz = tagSource([{ name: 'worship', count: 100 }]);
     const result = await enrichTracks([ref({ id: 'w', artist: 'Elevation Worship' })], { lrclib: null, reccobeats: null, musicbrainz, lastfm, budget: { tags: 500 } });
     expect(result.tagSource).toBe('musicbrainz');
-    expect(result.errors).toEqual([expect.objectContaining({ step: 'tags', code: 'lastfm-key-rejected' })]);
-    expect(lastfm.artistTopTags).not.toHaveBeenCalled();
+    expect(result.errors).toEqual([expect.objectContaining({ step: 'artistTags', code: 'lastfm-key-rejected' })]);
+    expect(lastfm.trackTopTags).not.toHaveBeenCalled();
     expect(result.tracks[0]?.genreBuckets).toEqual(['worship']);
     expect(result.pending.tags).toBe(0);
   });

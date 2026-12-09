@@ -221,27 +221,19 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
     ? await lookup<LyricStats>('lyrics', NS.lyrics, [...byId.keys()], (ids) => lrclib.lyricStatsMany(ids.map((id) => byId.get(id) as TrackRef)), 20)
     : new Map<string, LyricStats | null>();
 
-  // 4. Original release years (MusicBrainz, by ISRC).
-  const years = musicbrainz
-    ? await lookup<number>(
-        'years',
-        NS.years,
-        uniq(tracks.map((t) => t.isrc).filter((i): i is string => Boolean(i))),
-        async (isrcs) => {
-          const out = new Map<string, number | null>();
-          for (const isrc of isrcs) out.set(isrc, await musicbrainz.originalYear(isrc));
-          return out;
-        },
-        MB_BATCH,
-      )
-    : new Map<string, number | null>();
-
-  // 5. Crowd tags for the song, its album and its artists, each cached on its own, per provider
+  // 4. Crowd tags for the song, its album and its artists, each cached on its own, per provider
   //    (Last.fm's caches keep their old names, so existing data stays valid).
   const byTagKey = new Map(tracks.map((t) => [tagKey(t), t]));
   const byAlbumKey = new Map(tracks.filter((t) => t.album.name).map((t) => [albumKey(t), t]));
-  // Main artists first, so a tight budget still covers what matters most.
-  const artistNames = uniq([...tracks.map(mainArtist), ...tracks.flatMap((t) => t.artists.slice(1).map((a) => a.name))].filter(Boolean)).map((n) => n.toLowerCase());
+  // Artists with the most songs first: one lookup gives all of an artist's songs a genre, so a tight
+  // budget (a big library's first rounds) covers the most songs. Featured artists come last.
+  const songsByArtist = new Map<string, number>();
+  for (const t of tracks) {
+    const name = mainArtist(t).toLowerCase();
+    if (name) songsByArtist.set(name, (songsByArtist.get(name) ?? 0) + 1);
+  }
+  const mainArtists = [...songsByArtist.keys()].sort((a, b) => (songsByArtist.get(b) ?? 0) - (songsByArtist.get(a) ?? 0));
+  const artistNames = uniq([...mainArtists, ...tracks.flatMap((t) => t.artists.slice(1).map((a) => a.name.toLowerCase())).filter(Boolean)]);
   const nameOf = new Map(tracks.flatMap((t) => t.artists.map((a) => [a.name.toLowerCase(), a.name] as const)));
   const top = (list: Tag[]) => (list.length ? list.slice(0, 12) : null);
 
@@ -266,14 +258,15 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
         { namespace: `${otherProvider}:${TAG_NS[step]}`, counts: provider === 'musicbrainz' },
       );
 
+    // Artists first: one artist lookup covers all of that artist's songs, and artist tags alone give
+    // nearly as good a genre (measured on the Billboard eval). Then each song's own tags, then albums.
+    const artistTags = await each('artistTags', artistNames, (key) => source.artistTopTags(nameOf.get(key) ?? key));
+    if (keyRejected) return null;
     const songTags = await each('tags', [...byTagKey.keys()], async (key) => {
       const t = byTagKey.get(key) as TrackRef;
       if (!mainArtist(t)) return [];
       return t.isrc ? source.trackTopTags(mainArtist(t), cleanTitle(t.name), t.isrc) : source.trackTopTags(mainArtist(t), cleanTitle(t.name));
     });
-    if (keyRejected) return null;
-    // Artists before albums: one artist lookup covers all of that artist's songs.
-    const artistTags = await each('artistTags', artistNames, (key) => source.artistTopTags(nameOf.get(key) ?? key));
     if (keyRejected) return null;
     const albumTags = await each('albumTags', [...byAlbumKey.keys()], async (key) => {
       const t = byAlbumKey.get(key) as TrackRef;
@@ -297,6 +290,22 @@ export async function enrichTracks(tracks: readonly TrackRef[], opts: EnrichOpti
   const songTags = found?.songTags ?? none;
   const albumTags = found?.albumTags ?? none;
   const artistTags = found?.artistTags ?? none;
+
+  // 5. Original release years (MusicBrainz, by ISRC). After the tags, so a big library's first rounds
+  //    go to genres; song tags already searched each song's ISRC, so most years come without a request.
+  const years = musicbrainz
+    ? await lookup<number>(
+        'years',
+        NS.years,
+        uniq(tracks.map((t) => t.isrc).filter((i): i is string => Boolean(i))),
+        async (isrcs) => {
+          const out = new Map<string, number | null>();
+          for (const isrc of isrcs) out.set(isrc, await musicbrainz.originalYear(isrc));
+          return out;
+        },
+        MB_BATCH,
+      )
+    : new Map<string, number | null>();
 
   const facts = tracks.map((track) => {
     const [main, ...featured] = track.artists;

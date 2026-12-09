@@ -105,6 +105,7 @@ const { tracks, pending, errors } = await enrichTracks(rows.map((r) => r.ref), {
     : // Years ride along: they share each song's ISRC search with its tags.
       { lastfm: null, musicbrainz: new MusicBrainzClient() }),
   cache,
+  lrclib: null, // lyrics only feed Love Songs, not genres
   budget: { audio: big, years: big, tags: big, albumTags: big, artistTags: big },
   onProgress: ({ step, done, total }) => { if (done % 50 === 0 || done === total) process.stderr.write(`${step} ${done}/${total}\n`); },
 });
