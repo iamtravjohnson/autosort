@@ -22,12 +22,35 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 'app-v0-6-2',
+    product: 'App',
+    version: 'v0.6.2',
+    date: '2026-12-09',
+    title: 'Big libraries get genres in the first few minutes',
+    latest: true,
+    items: [
+      { kind: 'Improved', text: 'The first analysis of a big library looks up artists before songs, starting with the artists you have the most songs by: one lookup gives all of their songs a genre. In a simulated analysis of 602 Billboard chart number ones, the first round gives 261 songs a genre instead of 39, and five rounds give 537 instead of 227. Song and album tags and original release years fill in after, and the final genres are the same.' },
+    ],
+    notesUrl: `${site.github}/tree/main/apps/web`,
+  },
+  {
+    id: 'engine-v0-5-1',
+    product: 'Engine',
+    version: 'v0.5.1',
+    date: '2026-12-09',
+    title: 'Busiest artists first',
+    items: [
+      { kind: 'Improved', text: '`enrichTracks` looks up artist tags first, ordered by how many of the songs each artist has (featured artists last), then song tags, album tags and original years. Artist tags alone give 94.7% of chart songs a genre (81.6% the chart’s own) against 72.1% for song tags alone, so a tight budget covers far more songs. Results with every lookup done are unchanged.' },
+    ],
+    notesUrl: `${site.github}/tree/main/packages/core`,
+    npmUrl: `${site.npm}/v/0.5.1`,
+  },
+  {
     id: 'app-v0-6-1',
     product: 'App',
     version: 'v0.6.1',
     date: '2026-12-09',
     title: 'Big libraries save their analysis on Vercel',
-    latest: true,
     items: [
       { kind: 'Fixed', text: 'Analyzing a large library (thousands of songs) could run past Vercel’s 5-minute limit and end with “The analysis stopped early”, before any genres were saved. Each round now times its lookups from the moment it starts, stops waiting for slow MusicBrainz requests after 30 seconds, and saves what it found, so genres fill in round by round.' },
     ],
