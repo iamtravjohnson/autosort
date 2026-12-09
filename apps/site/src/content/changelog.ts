@@ -22,12 +22,23 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 'app-v0-6-1',
+    product: 'App',
+    version: 'v0.6.1',
+    date: '2026-12-09',
+    title: 'Big libraries save their analysis on Vercel',
+    latest: true,
+    items: [
+      { kind: 'Fixed', text: 'Analyzing a large library (thousands of songs) could run past Vercel’s 5-minute limit and end with “The analysis stopped early”, before any genres were saved. Each round now times its lookups from the moment it starts, stops waiting for slow MusicBrainz requests after 30 seconds, and saves what it found, so genres fill in round by round.' },
+    ],
+    notesUrl: `${site.github}/tree/main/apps/web`,
+  },
+  {
     id: 'app-v0-6-0',
     product: 'App',
     version: 'v0.6.0',
     date: '2026-12-08',
     title: 'Love Songs reads lyrics, no Last.fm key needed',
-    latest: true,
     items: [
       { kind: 'Improved', text: 'Love Songs now looks at each song’s lyrics: AutoSort fetches them from LRCLIB (free, no key), counts the lines about love and keeps only the counts. On 602 Billboard chart number ones it finds 49 love songs instead of 19, without a Last.fm key, including Spanish-language ballads.' },
       { kind: 'Improved', text: 'Songs whose lyrics are about leaving stay out of Love Songs, even with “love” in the title, and Last.fm tags like “love at first listen” no longer count.' },
